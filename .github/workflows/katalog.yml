@@ -50,18 +50,8 @@ jobs:
           tar -xzf dist/*.tar.gz -C dist
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
           sudo apt-get update -qq
-          sudo apt-get install -y -qq qemu-system-x86 qemu-utils ovmf swtpm socat imagemagick >/dev/null
+          sudo apt-get install -y -qq qemu-system-x86 qemu-utils ovmf swtpm socat imagemagick tesseract-ocr >/dev/null
           ls -la /dev/kvm; df -h / | tail -1; free -g | sed -n 2p
-      - run: sudo MEM="$([[ $WAS = win* || $WAS = server* || $WAS = mint* ]] && echo 9216 || echo 6144)" bash scripts/e2e.sh $WAS
+      - run: sudo MEM=5120 bash scripts/e2e.sh $WAS
         env:
           WAS: ${{ matrix.was }}
-      - if: always()
-        run: sudo chmod -R a+rX /tmp/e2e; ls /tmp/e2e/shots | tail -3
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: bilder-${{ strategy.job-index }}
-          path: |
-            /tmp/e2e/shots
-            /tmp/e2e/*.log
-          retention-days: 5

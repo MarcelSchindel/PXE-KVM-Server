@@ -2,6 +2,7 @@
 # Echter Durchlauf auf einem Testrechner mit KVM (nicht auf einem produktiven System):
 # installiert das gebaute Paket, lädt eine Vorlage und installiert damit eine VM per PXE.
 #   sudo bash scripts/e2e.sh almalinux-9 [bios|uefi] [de|en] [desktop]
+# shellcheck disable=SC2054,SC2015
 set -euo pipefail
 KEY=$1 FW=${2:-bios} LANG_=${3:-de} DESK=${4:-}
 PKG=$(realpath dist/pxekvm)
@@ -61,7 +62,18 @@ else
 fi
 qemu-system-x86_64 "${Q[@]}" -netdev "$NET" &
 VM=$!
-trap 'kill $VM 2>/dev/null || true; journalctl -u pxekvm-server --no-pager > $W/server.log' EXIT
+ende() {
+  local rc=$?
+  if [ $rc -ne 0 ]; then # Bildschirm als Text ins Protokoll
+    shot ende
+    for f in $(ls shots/*.png | tail -4); do echo "--- $f"; convert "$f" -colorspace Gray -resize 250% -negate png:- | tesseract - - --psm 6 2>/dev/null | grep -v '^ *$' | head -50; done
+    echo '--- serielle Konsole'; tail -c 1500 serial.log
+    echo '--- Server'; journalctl -u pxekvm-server --no-pager | tail -30
+    echo '--- SSH'; timeout 15 ssh -v -i key -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes marcel@127.0.0.1 id 2>&1 | tail -12 || true
+  fi
+  kill $VM 2>/dev/null || true
+}
+trap ende EXIT
 shot() { echo "screendump $W/shots/$1.ppm" | socat - "unix-connect:$W/mon" >/dev/null 2>&1 && sleep 1 && convert "$W/shots/$1.ppm" "$W/shots/$1.png" 2>/dev/null && rm -f "$W/shots/$1.ppm" || true; }
 
 n=0 END=$((SECONDS + ${MAXMIN:-60} * 60))
@@ -86,10 +98,10 @@ jq -r '.events[].text' <<< "$J"
 [ "$KIND" != windows ] || { sleep 60; shot zuletzt; log "Windows ist installiert und angemeldet"; exit 0; }
 
 log "Warte auf den Start von der Festplatte"
-for i in $(seq 1 60); do
+for i in $(seq 1 36); do
   if OUT=$(ssh -i key -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 -o BatchMode=yes -o LogLevel=ERROR marcel@127.0.0.1 \
     'hostname; . /etc/os-release; echo "$PRETTY_NAME"; echo Geheim-1234 | sudo -S -p "" id -un; systemctl get-default; findmnt -no SOURCE /'); then break; fi
-  [ "$i" -lt 60 ] || { shot zuletzt; log "Das installierte System ist nicht per SSH erreichbar"; exit 1; }
+  [ "$i" -lt 36 ] || { shot zuletzt; log "Das installierte System ist nicht per SSH erreichbar"; exit 1; }
   sleep 10
 done
 shot zuletzt
