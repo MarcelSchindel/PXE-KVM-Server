@@ -201,7 +201,7 @@ func TestAnswerFiles(t *testing.T) {
 	if ks := get("kickstart", "ks.cfg", "fedora"); strings.Contains(ks, "eula") || !strings.Contains(ks, "@^workstation-product-environment") {
 		t.Error(ks)
 	}
-	must(get("debian", "preseed.cfg", "kali"), "http.kali.org", "kali-linux-default kali-desktop-xfce", "systemctl enable ssh")
+	must(get("debian", "preseed.cfg", "kali"), "http.kali.org", "kali-linux-default kali-desktop-xfce", "systemctl enable ssh NetworkManager; echo pc1 > /target/etc/hostname")
 	must(get("debian", "preseed.cfg", ""), "deb.debian.org", "gnome-desktop")
 	must(get("ubuntu", "user-data", ""), "  packages: [ubuntu-desktop-minimal]\n  updates")
 	must(get("windows", "unattend.xml", ""), "<UILanguage>en-US</UILanguage>", "<InputLocale>de-DE</InputLocale>")

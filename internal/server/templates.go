@@ -123,7 +123,7 @@ d-i partman-efi/non_efi_system boolean true
 
 d-i apt-setup/cdrom/set-first boolean false
 {{if eq .Spec.Distro "kali"}}tasksel tasksel/first multiselect standard
-d-i pkgsel/include string sudo curl openssh-server kali-linux-default{{if .P.Desktop}} kali-desktop-xfce{{end}}
+d-i pkgsel/include string sudo curl openssh-server network-manager kali-linux-default{{if .P.Desktop}} kali-desktop-xfce{{end}}
 {{else}}tasksel tasksel/first multiselect standard, ssh-server{{if .P.Desktop}}, desktop, gnome-desktop{{end}}
 d-i pkgsel/include string sudo curl
 {{end}}d-i pkgsel/upgrade select full-upgrade
@@ -131,7 +131,7 @@ popularity-contest popularity-contest/participate boolean false
 d-i grub-installer/only_debian boolean true
 d-i grub-installer/with_other_os boolean false
 
-d-i preseed/late_command string {{if .P.SSHKey}}in-target install -d -m 700 -o {{.P.Username}} -g {{.P.Username}} /home/{{.P.Username}}/.ssh; echo '{{.P.SSHKey}}' > /target/home/{{.P.Username}}/.ssh/authorized_keys; in-target chown {{.P.Username}}:{{.P.Username}} /home/{{.P.Username}}/.ssh/authorized_keys; in-target chmod 600 /home/{{.P.Username}}/.ssh/authorized_keys; {{end}}in-target usermod -aG sudo {{.P.Username}}; {{if eq .Spec.Distro "kali"}}in-target systemctl enable ssh; {{end}}wget -q -O /dev/null {{.Boot}}/done || true
+d-i preseed/late_command string {{if .P.SSHKey}}in-target install -d -m 700 -o {{.P.Username}} -g {{.P.Username}} /home/{{.P.Username}}/.ssh; echo '{{.P.SSHKey}}' > /target/home/{{.P.Username}}/.ssh/authorized_keys; in-target chown {{.P.Username}}:{{.P.Username}} /home/{{.P.Username}}/.ssh/authorized_keys; in-target chmod 600 /home/{{.P.Username}}/.ssh/authorized_keys; {{end}}in-target usermod -aG sudo {{.P.Username}}; {{if eq .Spec.Distro "kali"}}in-target systemctl enable ssh NetworkManager; echo {{.P.Hostname}} > /target/etc/hostname; sed -i 's/^127\.0\.1\.1.*/127.0.1.1 {{.P.Hostname}}/' /target/etc/hosts; {{end}}wget -q -O /dev/null {{.Boot}}/done || true
 d-i finish-install/reboot_in_progress note
 `},
 	"ubuntu": {"user-data": `#cloud-config
