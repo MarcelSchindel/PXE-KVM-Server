@@ -62,11 +62,12 @@ else
 fi
 qemu-system-x86_64 "${Q[@]}" -netdev "$NET" &
 VM=$!
+lesen() { echo "--- $1"; convert "$1" -colorspace Gray -resize 250% -negate png:- | tesseract - - --psm 6 2>/dev/null | grep -v '^ *$' | head -50; }
 ende() {
   local rc=$?
   if [ $rc -ne 0 ]; then # Bildschirm als Text ins Protokoll
     shot ende
-    for f in $(find shots -name '*.png' | sort | tail -4); do echo "--- $f"; convert "$f" -colorspace Gray -resize 250% -negate png:- | tesseract - - --psm 6 2>/dev/null | grep -v '^ *$' | head -50; done
+    for f in $(find shots -name '*.png' | sort | tail -4); do lesen "$f"; done
     echo '--- serielle Konsole'; tail -c 1500 serial.log
     echo '--- Server'; journalctl -u pxekvm-server --no-pager | tail -30
     echo '--- SSH'; timeout 15 ssh -v -i key -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes marcel@127.0.0.1 id 2>&1 | tail -12 || true
@@ -89,7 +90,7 @@ while :; do
   esac
   kill -0 $VM 2>/dev/null || { log "Die VM ist beendet"; exit 1; }
   if [ $SECONDS -gt $END ]; then
-    [ -z "${LIVE:-}" ] || { log "Live-System läuft, siehe Bildschirmfotos"; exit 0; }
+    [ -z "${LIVE:-}" ] || { log "Live-System nach 5 Minuten:"; shot live; lesen shots/live.png; identify -format '%wx%h, %k Farben\n' shots/live.png; exit 0; }
     log "Zeit abgelaufen"; jq . <<< "$J"; exit 1
   fi
   sleep 15
