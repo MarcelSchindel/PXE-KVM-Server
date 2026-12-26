@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Echter Durchlauf auf einem Testrechner mit KVM (nicht auf einem produktiven System):
 # installiert das gebaute Paket, lädt eine Vorlage und installiert damit eine VM per PXE.
-#   sudo bash scripts/e2e.sh almalinux-9 [bios|uefi|ohnesb] [de|en] [desktop|neben|voll|kde|hyprland]
+#   sudo bash scripts/e2e.sh almalinux-9 [bios|uefi|ohnesb] [de|en] [desktop|neben|voll|platz|kde|hyprland]
 # neben = Dual-Boot in den freien Platz, voll = Dual-Boot ohne freien Platz, muss ohne Änderung abbrechen
+# platz = Windows bekommt 64 GB, der Rest der Platte bleibt frei
 # shellcheck disable=SC2054,SC2015
 set -euo pipefail
-KEY=$1 FW=${2:-bios} LANG_=${3:-de} ART=${4:-} DESK='' ENV='' KEEP=false
-case $ART in desktop) DESK=1 ;; kde|hyprland) DESK=1 ENV=$ART ;; neben|voll) KEEP=true ;; esac
+KEY=$1 FW=${2:-bios} LANG_=${3:-de} ART=${4:-} DESK='' ENV='' KEEP=false GB=0 PLATTE=40G
+case $ART in desktop) DESK=1 ;; kde|hyprland) DESK=1 ENV=$ART ;; neben|voll) KEEP=true ;; platz) GB=64 PLATTE=90G ;; esac
 PKG=$(realpath dist/pxekvm)
 W=/tmp/e2e; rm -rf $W; mkdir -p $W/shots; cd $W
 PW='Test-Passwort-1'
@@ -37,12 +38,12 @@ ED=$(jq -r '[.spec.editions[]? | select(.core|not)][0].index // 1' <<< "$I")
 MAC=52:54:00:12:34:56
 ID=$(api POST /machines "{\"name\":\"pc1\",\"mac\":\"$MAC\",\"console\":\"none\"}" | jq .id)
 ssh-keygen -q -t ed25519 -N '' -f $W/key
-P=$(jq -n --arg k "$(cat $W/key.pub)" --argjson e "$ED" --argjson d "$([ -n "$DESK" ] && echo true || echo false)" --arg v "$ENV" --argjson b "$KEEP" \
-  '{hostname:"pc1",username:"marcel",password:"Geheim-1234",sshKey:$k,disk:"",productKey:"",edition:$e,desktop:$d,env:$v,keep:$b}')
+P=$(jq -n --arg k "$(cat $W/key.pub)" --argjson e "$ED" --argjson d "$([ -n "$DESK" ] && echo true || echo false)" --arg v "$ENV" --argjson b "$KEEP" --argjson g "$GB" \
+  '{hostname:"pc1",username:"marcel",password:"Geheim-1234",sshKey:$k,disk:"",productKey:"",edition:$e,desktop:$d,env:$v,keep:$b,winGb:$g}')
 api POST "/machines/$ID/install" "$(jq -n --argjson i "$IMG" --argjson p "$P" '{imageId:$i,start:false,confirm:"pc1",params:$p}')"
 
 # Zweite Festplatte: Sie muss die Installation unverändert überstehen.
-qemu-img create -q -f raw disk.img 40G
+qemu-img create -q -f raw disk.img $PLATTE
 if $KEEP; then # Platte wie nach einer Windows-Installation: ESP mit Windows-Bootmanager, MSR, Datenpartition
   printf 'label: gpt\nsize=300M,type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B\nsize=16M,type=E3C9E316-0B5C-4DB8-817D-F92DF00215AE\n%stype=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7\n' "$([ "$ART" = voll ] || echo size=9G,)" | sfdisk -q disk.img
   L=$(losetup -Pf --show disk.img); udevadm settle
@@ -123,7 +124,7 @@ while :; do
   sleep 15
 done
 jq -r '.events[].text' <<< "$J"
-[ "$KIND" != windows ] || { sleep 60; shot zuletzt; log "Windows ist installiert und angemeldet"; exit 0; }
+[ "$KIND" != windows ] || { sleep 60; shot zuletzt; sfdisk -l disk.img; sfdisk -F disk.img; log "Windows ist installiert und angemeldet"; exit 0; }
 
 log "Warte auf den Start von der Festplatte"
 for i in $(seq 1 36); do
