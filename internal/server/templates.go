@@ -1,5 +1,8 @@
 package server
 
+// Ubuntu und Mint laden das ISO in den RAM. initramfs_options erlaubt dafür 90 % statt 50 %,
+// Kernel vor 6.18 übergehen die Angabe.
+//
 // ipxeScripts startet je Image-Art den passenden Installer.
 // "shim" ist nur unter UEFI nötig: Es bringt den Schlüssel der Distribution mit,
 // damit ihr signierter Kernel auch mit aktivem Secure Boot startet.
@@ -18,7 +21,7 @@ reboot
 	"ubuntu": `#!ipxe
 echo PXE-KVM: {{.Name}}, Ubuntu wird geladen
 iseq ${platform} efi && shim {{.Files}}/shimx64.efi ||
-kernel {{.Files}}/vmlinuz initrd=initrd ip=dhcp url={{.Files}}/image.iso autoinstall ds=nocloud-net;s={{.Boot}}/ cloud-config-url=/dev/null --- quiet || goto fail
+kernel {{.Files}}/vmlinuz initrd=initrd ip=dhcp url={{.Files}}/image.iso autoinstall ds=nocloud-net;s={{.Boot}}/ cloud-config-url=/dev/null initramfs_options=size=90% --- quiet || goto fail
 initrd --name initrd {{.Files}}/initrd || goto fail
 boot || goto fail
 :fail
@@ -43,7 +46,7 @@ iseq ${platform} efi && shim {{.Files}}/shimx64.efi ||
 {{if eq .Spec.Distro "arch" -}}
 kernel {{.Files}}/vmlinuz initrd=initrd archisobasedir=arch archiso_http_srv={{.Files}}/iso/ ip=dhcp net.ifnames=0 BOOTIF=01-${netX/mac:hexhyp} cms_verify=n || goto fail
 {{- else -}}
-kernel {{.Files}}/vmlinuz initrd=initrd boot=casper ip=dhcp url={{.Files}}/image.iso locale=de_DE.UTF-8 console-setup/layoutcode=de --- quiet splash || goto fail
+kernel {{.Files}}/vmlinuz initrd=initrd boot=casper ip=dhcp url={{.Files}}/image.iso locale=de_DE.UTF-8 console-setup/layoutcode=de initramfs_options=size=90% --- quiet splash || goto fail
 {{- end}}
 initrd --name initrd {{.Files}}/initrd || goto fail
 boot || goto fail
