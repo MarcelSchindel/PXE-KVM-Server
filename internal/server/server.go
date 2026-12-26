@@ -79,13 +79,13 @@ func New(cfg *Config) (*Server, error) {
 	if s.certs, err = newCertStore(cfg); err != nil {
 		return nil, fmt.Errorf("Zertifikat: %w", err)
 	}
-	// Abgebrochene Downloads vom letzten Lauf kennzeichnen.
-	db.Exec(`UPDATE images SET status='error', error='Durch einen Neustart abgebrochen' WHERE status IN ('loading','preparing')`)
 	return s, nil
 }
 
 func (s *Server) Run(ctx context.Context) error {
 	s.ctx = ctx
+	// Abgebrochene Downloads vom letzten Lauf kennzeichnen.
+	s.db.Exec(`UPDATE images SET status='error', error='Durch einen Neustart abgebrochen' WHERE status IN ('loading','preparing')`)
 	if code := s.prepareSetup(); code != "" {
 		slog.Info("Einrichtung offen", "adresse", "https://"+s.host()+"/", "code", code)
 	}
@@ -98,6 +98,7 @@ func (s *Server) Run(ctx context.Context) error {
 	go func() { errc <- bs.ListenAndServe() }()
 	go s.pxe.run(ctx)
 	go s.watchJobs(ctx)
+	s.preload()
 	go func() {
 		time.Sleep(300 * time.Millisecond)
 		s.startDemo()

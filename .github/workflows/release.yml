@@ -23,6 +23,6 @@ jobs:
         with: { node-version: 24 }
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc make liblzma-dev
       - run: bash scripts/build-release.sh "$VERSION"
-      - run: gh release create "$VERSION" --target "$GITHUB_SHA" dist/*.tar.gz dist/*.sha256 --generate-notes
+      - run: gh release create "$VERSION" --target "$GITHUB_SHA" dist/*.sh dist/*.tar.gz dist/*.sha256 --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

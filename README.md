@@ -10,25 +10,32 @@ Rechner im Browser bedienen, vom BIOS bis zum Desktop, und per Netzwerk neu inst
 
 ## Installation auf Proxmox
 
-1. `pxekvm-vX.Y.Z.tar.gz` aus den [Releases](../../releases) laden und auf den Proxmox-Host kopieren:
-   ```
-   scp pxekvm-v0.1.0.tar.gz root@PROXMOX:
-   ```
-2. Auf dem Proxmox-Host als root:
-   ```
-   tar xzf pxekvm-v0.1.0.tar.gz && cd pxekvm
-   bash create-vm.sh --storage local-lvm --bridge vmbr0 --ip 10.10.1.50/24 --gw 10.10.1.1
-   ```
-   Ohne `--ip` kommt die Adresse per DHCP. Weitere Optionen stehen am Anfang des Skripts.
-3. Die angezeigte Adresse öffnen und mit dem Einrichtungscode das Administratorkonto anlegen. Der Browser warnt einmal vor dem selbst signierten Zertifikat.
+Eine Datei erledigt alles: VM anlegen, Debian und PXE-KVM installieren, Konto anlegen, Proxmox anbinden und PXE einschalten.
 
-Zum Ausprobieren ohne Hardware gibt es auf der Startseite einen **simulierten Rechner**.
+1. `pxekvm-setup-vX.Y.Z.sh` aus den [Releases](../../releases) laden und auf den Proxmox-Host kopieren:
+   ```
+   scp pxekvm-setup-v0.2.0.sh root@PROXMOX:
+   ```
+2. Auf dem Proxmox-Host als root starten und die Fragen beantworten, Enter übernimmt den Vorschlag:
+   ```
+   bash pxekvm-setup-v0.2.0.sh
+   ```
 
-In einer vorhandenen Debian- oder Ubuntu-VM genügt `sudo bash install.sh`. Dasselbe Skript **aktualisiert** auch: neues Paket entpacken und erneut ausführen, Daten und Einstellungen bleiben erhalten.
+Eine feste IP-Adresse ist besser als DHCP, weil sich KVM-Boxen die Adresse merken. Ohne Fragen läuft es mit `--yes`, alle Optionen zeigt `--help`.
 
-## PXE einschalten
+**Aktualisieren:** das neue Setup auf den Host kopieren und `bash pxekvm-setup-vX.Y.Z.sh --update 120` ausführen (120 = VM-ID). Daten und Einstellungen bleiben erhalten.
 
-Unter *Einstellungen* einschalten. Danach gilt:
+**In Proxmox angelegt werden** die VM, die Rolle `PXEKVM` und der Benutzer `pxekvm@pve` mit einem Token. Er darf VMs ansehen, starten, stoppen, ihre Konsole öffnen und ihre Boot-Reihenfolge ändern. Mit `--no-proxmox` entfällt das.
+
+**Entfernen:** `qm stop 120; qm destroy 120; pveum user delete pxekvm@pve; pveum role delete PXEKVM`
+
+Zum Ausprobieren ohne Hardware gibt es in der Oberfläche einen **simulierten Rechner**.
+
+In einer vorhandenen Debian- oder Ubuntu-VM genügt `sudo bash install.sh` aus `pxekvm-vX.Y.Z.tar.gz`. Danach mit dem angezeigten Einrichtungscode das Konto anlegen.
+
+## PXE
+
+Das Setup schaltet PXE ein, ändern lässt es sich unter *Einstellungen*. Es gilt:
 
 - Nur Rechner mit einem bestätigten Auftrag werden installiert. Alle anderen starten von ihrer Festplatte.
 - Die VM muss im selben Netz stehen wie die Rechner. Für andere VLANs im DHCP-Server als Netzwerk-Boot die IP der VM und die Datei `snponly-shim.efi` eintragen, für alte BIOS-Rechner `undionly.kpxe`.
@@ -56,7 +63,7 @@ Einstellungen der Box: `/etc/pxekvm/agent.json` (Bitrate, Bildrate, Encoder, EDI
 | Konsole im Browser (simulierter Rechner) | getestet, 720p60, Median 21 ms vom Bild bis zur Anzeige auf demselben Rechner |
 | PXE: BIOS, UEFI, UEFI mit Secure Boot, ProxyDHCP und Vorgabe durch fremden DHCP | getestet mit QEMU und signiertem Ubuntu-Kernel |
 | Anmeldung, Rechte, Boot-Aufträge, Proxmox-Schnittstelle, SSH | automatische Tests, Proxmox gegen eine Nachbildung |
-| `create-vm.sh` auf echtem Proxmox | noch nicht getestet |
+| Setup-Skript | getestet mit nachgebauten Proxmox-Befehlen, auf echtem Proxmox noch nicht |
 | vollständige Installation von Debian, Ubuntu, Windows | noch nicht getestet |
 | KVM-Box auf echter Hardware (Capture, Hardware-Encoder, USB-Gadget, GPIO) | noch nicht getestet |
 

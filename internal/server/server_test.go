@@ -485,3 +485,25 @@ func TestSums(t *testing.T) {
 	}
 }
 func mustRe(s string) *regexp.Regexp { return regexp.MustCompile(s) }
+
+func TestProvision(t *testing.T) {
+	e := setup(t)
+	var out bytes.Buffer
+	if err := e.s.Provision(strings.NewReader("ADMIN_NAME=marcel\nADMIN_PASSWORD=a=b \"c\" $d\\e\nPXE=1\nIMAGES=debian-13\n"), &out); err != nil {
+		t.Fatal(err, out.String())
+	}
+	if c, _, _ := e.do("", "POST", "/api/login", map[string]string{"name": "marcel", "password": `a=b "c" $d\e`}); c != 200 {
+		t.Error("Anmeldung nach der Einrichtung:", c)
+	}
+	if !e.s.pxe.enabled() {
+		t.Error("PXE nicht eingeschaltet")
+	}
+	// Ein zweiter Lauf darf das Konto nicht übernehmen.
+	e.s.Provision(strings.NewReader("ADMIN_NAME=fremd\nADMIN_PASSWORD=ganz-anderes-pw\n"), &out)
+	if e.s.userCount() != 1 {
+		t.Error("zweites Konto angelegt")
+	}
+	if e.s.Provision(strings.NewReader("PVE_URL=https://127.0.0.1:1\nPVE_TOKEN_ID=a@pve!b\nPVE_SECRET=x\n"), &out) == nil {
+		t.Error("unerreichbares Proxmox nicht gemeldet")
+	}
+}

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Baut das Release-Paket dist/pxekvm-<version>.tar.gz
+# Baut dist/pxekvm-setup-<version>.sh (alles in einer Datei für den Proxmox-Host)
+# und dist/pxekvm-<version>.tar.gz (für eine vorhandene VM)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION=${1:-dev}
@@ -43,9 +44,10 @@ wimboot $WIMBOOT (GPLv2+): https://github.com/ipxe/wimboot
 TXT
 
 cp deploy/install-agent.sh "$out/lib/agent/"
-cp deploy/install.sh deploy/create-vm.sh deploy/pxekvm-server.service "$out/"
+cp deploy/install.sh deploy/pxekvm-server.service "$out/"
 echo "$VERSION" > "$out/VERSION"
 tar -C dist --owner=0 --group=0 -czf "dist/pxekvm-$VERSION.tar.gz" pxekvm
-(cd dist && sha256sum "pxekvm-$VERSION.tar.gz" > "pxekvm-$VERSION.tar.gz.sha256")
+{ cat deploy/setup.sh; echo __PAKET__; cat "dist/pxekvm-$VERSION.tar.gz"; } > "dist/pxekvm-setup-$VERSION.sh"
+(cd dist && for f in "pxekvm-$VERSION.tar.gz" "pxekvm-setup-$VERSION.sh"; do sha256sum "$f" > "$f.sha256"; done)
 rm -rf dist/tmp
-ls -la dist/*.tar.gz
+ls -la dist/*.tar.gz dist/*.sh

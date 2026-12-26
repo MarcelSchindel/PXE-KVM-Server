@@ -18,6 +18,7 @@ var version = "dev"
 func main() {
 	cfgPath := flag.String("config", "/etc/pxekvm/server.json", "Konfigurationsdatei")
 	ver := flag.Bool("version", false, "Version anzeigen")
+	prov := flag.Bool("provision", false, "Ersteinrichtung mit Angaben von der Standardeingabe")
 	flag.Parse()
 	if *ver {
 		fmt.Println(version)
@@ -32,6 +33,13 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	s, err := server.New(cfg)
+	if err == nil && *prov {
+		if err := s.Provision(os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err == nil {
 		err = s.Run(ctx)
 	}
