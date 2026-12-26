@@ -14,11 +14,11 @@ Eine Datei erledigt alles: VM anlegen, Debian und PXE-KVM installieren, Konto an
 
 1. `pxekvm-setup-vX.Y.Z.sh` aus den [Releases](../../releases) laden und auf den Proxmox-Host kopieren:
    ```
-   scp pxekvm-setup-v0.2.1.sh root@PROXMOX:
+   scp pxekvm-setup-v0.3.0.sh root@PROXMOX:
    ```
 2. Auf dem Proxmox-Host als root starten und die Fragen beantworten, Enter übernimmt den Vorschlag:
    ```
-   bash pxekvm-setup-v0.2.1.sh
+   bash pxekvm-setup-v0.3.0.sh
    ```
 
 Eine feste IP-Adresse ist besser als DHCP, weil sich KVM-Boxen die Adresse merken. Ohne Fragen läuft es mit `--yes`, alle Optionen zeigt `--help`.
@@ -73,8 +73,9 @@ Einstellungen der Box: `/etc/pxekvm/agent.json` (Bitrate, Bildrate, Encoder, EDI
 | Konsole im Browser (simulierter Rechner) | getestet, 720p60, Median 21 ms vom Bild bis zur Anzeige auf demselben Rechner |
 | PXE: BIOS, UEFI, UEFI mit Secure Boot, ProxyDHCP und Vorgabe durch fremden DHCP | getestet mit QEMU und signiertem Ubuntu-Kernel |
 | Anmeldung, Rechte, Boot-Aufträge, Proxmox-Schnittstelle, SSH | automatische Tests, Proxmox gegen eine Nachbildung |
-| Setup-Skript | getestet mit nachgebauten Proxmox-Befehlen, auf echtem Proxmox noch nicht |
-| vollständige Installation von Debian, Ubuntu, Windows | noch nicht getestet |
+| Setup-Skript, PXE-Start und Debian-Installation | auf echtem Proxmox VE 9.3 im Einsatz |
+| Installation per PXE mit den echten Images (Test-VMs auf GitHub) | Debian 13, auch mit Oberfläche, Ubuntu 26.04, Fedora 45, AlmaLinux 9, Rocky Linux 10, Windows 11 Enterprise und Windows Server 2022, alle unter UEFI mit Secure Boot, dazu Kali ohne Secure Boot; Live-Start von Linux Mint und Arch Linux |
+| übrige Vorlagen | Download-Adressen und Prüfsummen geprüft, Installation nicht einzeln getestet. Ubuntu 24.04 blieb mit 8 GB RAM beim Laden stehen, Fedora mit Oberfläche beim Start des Installers |
 | KVM-Box auf echter Hardware (Capture, Hardware-Encoder, USB-Gadget, GPIO) | noch nicht getestet |
 
 ## Betrieb

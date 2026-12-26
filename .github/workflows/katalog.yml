@@ -7,8 +7,6 @@ on:
       liste:
         description: 'JSON-Liste aus "vorlage firmware sprache desktop", leer = nur Adressen prüfen'
         default: '["debian-13 bios", "almalinux-9 uefi"]'
-  push:
-    branches: ['katalog-test']
 permissions:
   contents: read
 jobs:
@@ -24,7 +22,6 @@ jobs:
         env:
           L: ${{ inputs.liste }}
         run: |
-          [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || L=$(cat .github/katalog-test.json)
           echo "liste=$(jq -c . <<< "${L:-[]}")" >> "$GITHUB_OUTPUT"
       - run: PXEKVM_ONLINE=1 go test ./internal/server -run 'TestCatalogOnline' -v
       - uses: actions/setup-node@v7
