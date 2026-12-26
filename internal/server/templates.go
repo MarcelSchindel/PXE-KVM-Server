@@ -26,6 +26,32 @@ echo Laden fehlgeschlagen, Neustart in 10 Sekunden
 sleep 10
 reboot
 `,
+	"kickstart": `#!ipxe
+echo PXE-KVM: {{.Name}}, Installer wird geladen
+iseq ${platform} efi && shim {{.Files}}/shimx64.efi ||
+kernel {{.Files}}/vmlinuz initrd=initrd.img ip=dhcp inst.stage2={{.Files}} inst.ks={{.Boot}}/ks.cfg quiet || goto fail
+initrd --name initrd.img {{.Files}}/initrd.img || goto fail
+boot || goto fail
+:fail
+echo Laden fehlgeschlagen, Neustart in 10 Sekunden
+sleep 10
+reboot
+`,
+	"live": `#!ipxe
+echo PXE-KVM: {{.Name}}, Live-System wird geladen
+iseq ${platform} efi && shim {{.Files}}/shimx64.efi ||
+{{if eq .Spec.Distro "arch" -}}
+kernel {{.Files}}/vmlinuz initrd=initrd archisobasedir=arch archiso_http_srv={{.Files}}/iso/ ip=dhcp cms_verify=n || goto fail
+{{- else -}}
+kernel {{.Files}}/vmlinuz initrd=initrd boot=casper ip=dhcp url={{.Files}}/image.iso locale=de_DE.UTF-8 console-setup/layoutcode=de --- quiet splash || goto fail
+{{- end}}
+initrd --name initrd {{.Files}}/initrd || goto fail
+boot || goto fail
+:fail
+echo Laden fehlgeschlagen, Neustart in 10 Sekunden
+sleep 10
+reboot
+`,
 	"windows": `#!ipxe
 echo PXE-KVM: {{.Name}}, Windows wird geladen
 kernel {{.Server}}/ipxe/wimboot || goto fail
@@ -63,9 +89,12 @@ d-i netcfg/hostname string {{.P.Hostname}}
 d-i hw-detect/load_firmware boolean true
 
 d-i mirror/country string manual
-d-i mirror/http/hostname string deb.debian.org
+{{if eq .Spec.Distro "kali"}}d-i mirror/http/hostname string http.kali.org
+d-i mirror/http/directory string /kali
+d-i mirror/suite string kali-rolling
+{{else}}d-i mirror/http/hostname string deb.debian.org
 d-i mirror/http/directory string /debian
-d-i mirror/http/proxy string
+{{end}}d-i mirror/http/proxy string
 
 d-i passwd/root-login boolean false
 d-i passwd/user-fullname string {{.P.Username}}
@@ -90,14 +119,16 @@ d-i partman/confirm_nooverwrite boolean true
 d-i partman-efi/non_efi_system boolean true
 
 d-i apt-setup/cdrom/set-first boolean false
-tasksel tasksel/first multiselect standard, ssh-server
+{{if eq .Spec.Distro "kali"}}tasksel tasksel/first multiselect standard
+d-i pkgsel/include string sudo curl openssh-server kali-linux-default{{if .P.Desktop}} kali-desktop-xfce{{end}}
+{{else}}tasksel tasksel/first multiselect standard, ssh-server{{if .P.Desktop}}, desktop, gnome-desktop{{end}}
 d-i pkgsel/include string sudo curl
-d-i pkgsel/upgrade select full-upgrade
+{{end}}d-i pkgsel/upgrade select full-upgrade
 popularity-contest popularity-contest/participate boolean false
 d-i grub-installer/only_debian boolean true
 d-i grub-installer/with_other_os boolean false
 
-d-i preseed/late_command string {{if .P.SSHKey}}in-target install -d -m 700 -o {{.P.Username}} -g {{.P.Username}} /home/{{.P.Username}}/.ssh; echo '{{.P.SSHKey}}' > /target/home/{{.P.Username}}/.ssh/authorized_keys; in-target chown {{.P.Username}}:{{.P.Username}} /home/{{.P.Username}}/.ssh/authorized_keys; in-target chmod 600 /home/{{.P.Username}}/.ssh/authorized_keys; {{end}}in-target usermod -aG sudo {{.P.Username}}; wget -q -O /dev/null {{.Boot}}/done || true
+d-i preseed/late_command string {{if .P.SSHKey}}in-target install -d -m 700 -o {{.P.Username}} -g {{.P.Username}} /home/{{.P.Username}}/.ssh; echo '{{.P.SSHKey}}' > /target/home/{{.P.Username}}/.ssh/authorized_keys; in-target chown {{.P.Username}}:{{.P.Username}} /home/{{.P.Username}}/.ssh/authorized_keys; in-target chmod 600 /home/{{.P.Username}}/.ssh/authorized_keys; {{end}}in-target usermod -aG sudo {{.P.Username}}; {{if eq .Spec.Distro "kali"}}in-target systemctl enable ssh; {{end}}wget -q -O /dev/null {{.Boot}}/done || true
 d-i finish-install/reboot_in_progress note
 `},
 	"ubuntu": {"user-data": `#cloud-config
@@ -123,25 +154,76 @@ autoinstall:
 {{- if .P.Disk}}
       match: {path: "{{.P.Disk}}"}
 {{- end}}
+{{- if .P.Desktop}}
+  packages: [ubuntu-desktop-minimal]
+{{- end}}
   updates: security
   late-commands:
     - "wget -q -O /dev/null {{.Boot}}/done || curl -fsS {{.Boot}}/done || true"
   error-commands:
     - "wget -q -O /dev/null {{.Boot}}/failed || curl -fsS {{.Boot}}/failed || true"
 `},
+	"kickstart": {"ks.cfg": `text
+lang de_DE.UTF-8
+keyboard --vckeymap=de --xlayouts='de'
+timezone Europe/Berlin --utc
+{{.Spec.Source}}
+network --bootproto=dhcp --hostname={{.P.Hostname}}
+rootpw --lock
+user --name={{.P.Username}} --groups=wheel --iscrypted --password={{.P.Hash}}
+{{if .P.SSHKey}}sshkey --username={{.P.Username}} "{{.P.SSHKey}}"
+{{end}}firstboot --disable
+{{if eq .Spec.Distro "el"}}eula --agreed
+{{end}}selinux --enforcing
+firewall --enabled --ssh
+services --enabled=sshd
+%include /tmp/platte.ks
+reboot
+
+# Nur eine Festplatte verwenden. Ohne diese Angabe würde der Installer alle löschen.
+%pre
+D="{{.P.Disk}}"
+[ -n "$D" ] || D=$(lsblk -dnpo NAME,TYPE,RM,RO | awk '$2=="disk" && $3==0 && $4==0 && $1 !~ /zram|loop/ && !n++ {print $1}')
+D=${D#/dev/}
+cat > /tmp/platte.ks <<KS
+ignoredisk --only-use=$D
+zerombr
+clearpart --all --initlabel --drives=$D
+bootloader --boot-drive=$D
+autopart --type=plain
+KS
+%end
+
+%packages
+{{if .P.Desktop}}{{if eq .Spec.Distro "fedora"}}@^workstation-product-environment{{else}}@^graphical-server-environment{{end}}
+{{end}}@core
+openssh-server
+sudo
+curl
+%end
+
+%post
+{{if .P.Desktop}}systemctl set-default graphical.target
+{{end}}curl -fsS --retry 5 {{.Boot}}/done || true
+%end
+
+%onerror
+curl -fsS {{.Boot}}/failed || true
+%end
+`},
 	"windows": {
 		"winpeshl.ini": "[LaunchApps]\r\n\"install.bat\"\r\n",
 		"install.bat": "@echo off\r\nwpeinit\r\necho PXE-KVM: Windows-Installation fuer {{.P.Hostname}}\r\n" +
 			"set /a n=0\r\n:retry\r\nnet use Z: \"{{.Share}}\" /user:{{.SMBUser}} {{.SMBPass}} && goto ok\r\n" +
 			"set /a n+=1\r\nif %n% geq 20 goto fail\r\nping -n 4 127.0.0.1 >nul\r\ngoto retry\r\n" +
-			":ok\r\nZ:\\setup.exe /unattend:X:\\Windows\\System32\\unattend.xml\r\ngoto end\r\n" +
+			":ok\r\nZ:\\sources\\setup.exe /unattend:X:\\Windows\\System32\\unattend.xml\r\ngoto end\r\n" +
 			":fail\r\necho Netzlaufwerk nicht erreichbar. Netzwerktreiber im Image vorhanden?\r\ncmd\r\n:end\r\n",
 		"unattend.xml": `<?xml version="1.0" encoding="utf-8"?>
 <unattend xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
   <settings pass="windowsPE">
     <component name="Microsoft-Windows-International-Core-WinPE" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
-      <SetupUILanguage><UILanguage>de-DE</UILanguage></SetupUILanguage>
-      <InputLocale>de-DE</InputLocale><SystemLocale>de-DE</SystemLocale><UILanguage>de-DE</UILanguage><UserLocale>de-DE</UserLocale>
+      <SetupUILanguage><UILanguage>{{.Lang}}</UILanguage></SetupUILanguage>
+      <InputLocale>de-DE</InputLocale><SystemLocale>de-DE</SystemLocale><UILanguage>{{.Lang}}</UILanguage><UserLocale>de-DE</UserLocale>
     </component>
     <component name="Microsoft-Windows-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
       <DiskConfiguration>
@@ -173,7 +255,7 @@ autoinstall:
   </settings>
   <settings pass="oobeSystem">
     <component name="Microsoft-Windows-International-Core" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
-      <InputLocale>de-DE</InputLocale><SystemLocale>de-DE</SystemLocale><UILanguage>de-DE</UILanguage><UserLocale>de-DE</UserLocale>
+      <InputLocale>de-DE</InputLocale><SystemLocale>de-DE</SystemLocale><UILanguage>{{.Lang}}</UILanguage><UserLocale>de-DE</UserLocale>
     </component>
     <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
       <OOBE><HideEULAPage>true</HideEULAPage><HideOnlineAccountScreens>true</HideOnlineAccountScreens><HideWirelessSetupInOOBE>true</HideWirelessSetupInOOBE><ProtectYourPC>3</ProtectYourPC></OOBE>

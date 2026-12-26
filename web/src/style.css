@@ -89,6 +89,9 @@ main { min-width: 0; min-height: 0; overflow: auto; }
 .list td a { display: inline-flex; gap: .6rem; align-items: center; font-weight: 600; }
 .pick { list-style: none; display: grid; }
 .pick li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; border-top: 1px solid var(--line); padding: .5rem 0; }
+.pick small { display: block; color: var(--dim); }
+.group { display: grid; gap: .6rem; margin: 1rem 0 1.75rem; }
+.group label { max-width: 14rem; }
 .pick li:last-child { border-bottom: 1px solid var(--line); }
 .steps { list-style: none; display: grid; gap: .3rem; border-left: 4px solid var(--kbd); padding-left: .9rem; }
 .steps time { color: var(--dim); font-variant-numeric: tabular-nums; margin-right: .8rem; }

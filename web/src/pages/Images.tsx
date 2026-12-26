@@ -1,8 +1,8 @@
 import { type FormEvent, useRef, useState } from 'react'
-import { api, attempt, fmtSize, type Image, type ImageList, msg, toast, useLive } from '../api'
+import { api, attempt, type CatalogEntry, fmtSize, type Image, type ImageList, msg, toast, useLive } from '../api'
 import { Confirm, Dialog } from '../ui'
 
-const kinds: Record<Image['kind'], string> = { debian: 'Debian, Installation per Netzwerk', ubuntu: 'Ubuntu Server, Installation per Netzwerk', windows: 'Windows, Installation per Netzwerk', linux: 'Eigenes Linux, Netzwerk-Boot', iso: 'ISO, nur als virtuelles Laufwerk' }
+const kinds: Record<Image['kind'], string> = { debian: 'Debian, Installation per Netzwerk', ubuntu: 'Ubuntu, Installation per Netzwerk', kickstart: 'Installation per Netzwerk', live: 'Live-System, Installation auf der Konsole', windows: 'Windows, Installation per Netzwerk', linux: 'Eigenes Linux, Netzwerk-Boot', iso: 'ISO, nur als virtuelles Laufwerk' }
 
 export function Images({ admin }: { admin: boolean }) {
   const { data, error } = useLive<ImageList>('/images', ['images'])
@@ -18,7 +18,6 @@ export function Images({ admin }: { admin: boolean }) {
     }
     setUp(0); x.send(f)
   }
-  const missing = data?.catalog.filter(c => !data.images.some(i => i.name === c.name)) ?? []
   return <div className="page">
     <header><h1>Images</h1>{admin && <><button onClick={() => setDlg('url')}>Von Adresse laden</button><button className="primary" disabled={up !== null} onClick={() => file.current?.click()}>{up === null ? 'ISO hochladen' : `Lädt hoch, ${Math.round(up * 100)} %`}</button></>}
       <input ref={file} type="file" accept=".iso,.img" hidden onChange={e => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = '' }} /></header>
@@ -29,12 +28,30 @@ export function Images({ admin }: { admin: boolean }) {
         <td>{i.status === 'ready' ? kinds[i.kind] : i.status === 'error' ? <span className="bad">{i.error}</span> : i.status === 'preparing' ? 'Wird vorbereitet …' : <><progress value={i.progress} /> {Math.round(i.progress * 100)} %</>}</td>
         <td className="num">{i.size ? fmtSize(i.size) : ''}</td><td>{admin && (i.status === 'ready' || i.status === 'error') && <button onClick={() => setDel(i)}>Löschen</button>}</td></tr>)}</tbody></table>}
     {data && <p className="muted">{fmtSize(data.free)} frei auf dem Server</p>}
-    {admin && <section><h2>Fertige Vorlagen</h2><p>Der Server lädt die Dateien direkt beim Hersteller und prüft ihre Prüfsummen.</p>
-      <ul className="pick">{missing.map(c => <li key={c.key}><span>{c.name}</span><button onClick={() => attempt(() => api('POST', '/images/catalog', { key: c.key }))}>Laden</button></li>)}</ul>
+    {admin && data && <section><h2>Fertige Vorlagen</h2><p>Der Server lädt die Dateien direkt beim Hersteller. Bei Linux prüft er die Prüfsummen.</p>
+      {groups.map(([g, title, text]) => <Group key={g} title={title} text={text} list={data.catalog.filter(c => c.group === g)} images={data.images} />)}
       <button className="link" onClick={() => setDlg('linux')}>Eigenen Linux-Kernel einrichten</button></section>}
     {dlg === 'url' && <FromUrl close={() => setDlg('')} />}
     {dlg === 'linux' && <OwnLinux close={() => setDlg('')} />}
     {del && <Confirm title={`${del.name} löschen?`} text="Die Dateien werden vom Server entfernt." action="Löschen" onClose={() => setDel(null)} onOk={() => attempt(() => api('DELETE', `/images/${del.id}`), 'Gelöscht')} />}
+  </div>
+}
+
+const groups: [CatalogEntry['group'], string, string][] = [
+  ['auto', 'Linux, vollautomatisch', 'Installiert ohne Fragen. Eine grafische Oberfläche lässt sich beim Installieren dazuwählen.'],
+  ['live', 'Linux, von Hand', 'Startet ein Live-System. Die Installation machst du auf der Konsole.'],
+  ['windows', 'Windows, Testversionen', 'Die kostenlosen Testversionen von Microsoft, installiert ohne Fragen. Mit dem Laden stimmst du den Bedingungen von Microsoft zu.'],
+]
+
+function Group({ title, text, list, images }: { title: string; text: string; list: CatalogEntry[]; images: Image[] }) {
+  const [lang, setLang] = useState('de')
+  const langs = list.some(c => c.langs)
+  const has = (c: CatalogEntry) => images.some(i => i.spec.key === c.key + (c.langs ? '-' + lang : '') || i.name === c.name)
+  return <div className="group"><h3>{title}</h3><p>{text}</p>
+    {langs && <label>Sprache<select value={lang} onChange={e => setLang(e.target.value)}><option value="de">Deutsch</option><option value="en">Englisch</option></select></label>}
+    <ul className="pick">{list.map(c => <li key={c.key}><span>{c.name}{c.note && <small>{c.langs ? `${c.note} Testzeit` : c.note}{c.page && <>, <a href={c.page} target="_blank" rel="noreferrer">Bedingungen</a></>}</small>}</span>
+      {has(c) ? <span className="muted">Vorhanden</span> : <button onClick={() => attempt(() => api('POST', '/images/catalog', { key: c.key, lang }))}>Laden</button>}</li>)}</ul>
+    {langs && <p className="muted">Windows 11 Home und Pro bietet Microsoft nur mit Links an, die nach kurzer Zeit ablaufen. Lade dieses ISO bei <a href="https://www.microsoft.com/de-de/software-download/windows11" target="_blank" rel="noreferrer">Microsoft</a> und dann hier hoch.</p>}
   </div>
 }
 

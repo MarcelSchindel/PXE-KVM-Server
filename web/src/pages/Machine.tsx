@@ -39,7 +39,7 @@ function Install({ m, admin }: { m: Machine; admin: boolean }) {
         {m.console !== 'none' && <button className="primary" onClick={() => navigate(`/rechner/${m.id}/konsole`)}>Auf der Konsole zusehen</button>}</div>}
     </section>}
     {!act && <section><h2>Neu installieren</h2>
-      <p>Der Rechner startet per Netzwerk und wird ohne weitere Fragen installiert. Seine Festplatte wird dabei gelöscht.</p>
+      <p>Der Rechner startet per Netzwerk und wird ohne weitere Fragen installiert, seine Festplatte dabei gelöscht. Live-Systeme starten nur, dort installierst du selbst.</p>
       {data && !usable.length && <p>Es gibt noch kein installierbares Image. <Link to="/images">Images öffnen</Link></p>}
       <ul className="pick">{usable.map(i => <li key={i.id}><span>{i.name}</span>{admin && <button onClick={() => setImg(i)}>Installieren</button>}</li>)}</ul>
       {!m.mac && <p className="bad">Für die Installation fehlt noch die MAC-Adresse, du kannst sie unter „Bearbeiten“ eintragen.</p>}
@@ -49,29 +49,34 @@ function Install({ m, admin }: { m: Machine; admin: boolean }) {
 }
 
 function InstallDialog({ m, img, close }: { m: Machine; img: Image; close: () => void }) {
-  const [err, setErr] = useState(''), [confirm, setConfirm] = useState(''), win = img.kind === 'windows', own = img.kind === 'linux'
+  const [err, setErr] = useState(''), [confirm, setConfirm] = useState(''), win = img.kind === 'windows', own = img.kind === 'linux', live = img.kind === 'live'
+  const desk = img.kind === 'debian' || img.kind === 'ubuntu' || img.kind === 'kickstart', eds = img.spec.editions ?? []
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault(); setErr('')
     const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>
     try {
-      await api('POST', `/machines/${m.id}/install`, { imageId: img.id, start: f.start === 'on', confirm, params: { hostname: f.hostname, username: f.username, password: f.password, sshKey: f.sshKey ?? '', disk: f.disk, productKey: f.productKey ?? '', edition: Number(f.edition || 1) } })
+      await api('POST', `/machines/${m.id}/install`, { imageId: img.id, start: f.start === 'on', confirm, params: { hostname: f.hostname, username: f.username, password: f.password, sshKey: f.sshKey ?? '', disk: f.disk, productKey: f.productKey ?? '', edition: Number(f.edition || 1), desktop: f.desktop === 'on' } })
       close()
     } catch (x) { setErr(msg(x)) }
   }
   return <Dialog title={`${img.name} installieren`} onClose={close}><form onSubmit={submit}>
     {own && <p>Bei eigenen Images stehen diese Angaben der Vorlage zur Verfügung.</p>}
-    <label>Hostname<input name="hostname" defaultValue={win ? m.name.slice(0, 15) : m.name} required /></label>
+    {live && <p>Der Rechner startet das Live-System. Die Installation machst du danach auf der Konsole.</p>}
+    {!live && <><label>Hostname<input name="hostname" defaultValue={win ? m.name.slice(0, 15) : m.name} required /></label>
     <label>Benutzername<input name="username" required autoComplete="off" autoCapitalize="none" placeholder="marcel" /></label>
     <label>Passwort für den neuen Rechner<input name="password" type="password" required minLength={8} autoComplete="new-password" /></label>
     {!win && <label>Öffentlicher SSH-Schlüssel, optional<input name="sshKey" placeholder="ssh-ed25519 AAAA…" autoComplete="off" /></label>}
     <label>Festplatte<input name="disk" placeholder={win ? 'leer = Datenträger 0' : 'leer = erste gefundene, sonst z. B. /dev/nvme0n1'} /></label>
-    {win && <><label>Edition (Nummer im Image)<input name="edition" type="number" min={1} max={20} defaultValue={1} /></label>
-      <label>Produktschlüssel, optional<input name="productKey" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" autoComplete="off" /></label></>}
+    {win && <><label>Edition{eds.length ? <select name="edition" defaultValue={(eds.find(x => !x.core) ?? eds[0]).index}>{eds.map(x => <option key={x.index} value={x.index}>{x.name}{x.core ? ' (nur Befehlszeile)' : ''}</option>)}</select>
+      : <input name="edition" type="number" min={1} max={20} defaultValue={1} title="Nummer im Image" />}</label>
+      <label>Produktschlüssel, optional<input name="productKey" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" autoComplete="off" /></label>
+      <p className="muted">Windows startet nur unter UEFI, Windows 11 braucht dazu Secure Boot und TPM 2.0.</p></>}
+    {desk && <label className="check"><input type="checkbox" name="desktop" /><span>Mit grafischer Oberfläche<small>Dauert länger und braucht mehr Speicherplatz</small></span></label>}</>}
     <label className="check"><input type="checkbox" name="start" defaultChecked /><span>Rechner jetzt neu starten<small>Sonst beginnt die Installation beim nächsten Netzwerk-Boot</small></span></label>
-    <p className="warn">Alle Daten auf der Festplatte von {m.name} werden gelöscht. Tippe zur Bestätigung den Namen des Rechners ein.</p>
+    <p className="warn">{live ? `Beim Installieren können Daten auf ${m.name} verloren gehen.` : `Alle Daten auf der Festplatte von ${m.name} werden gelöscht.`} Tippe zur Bestätigung den Namen des Rechners ein.</p>
     <label>Name des Rechners<input value={confirm} onChange={e => setConfirm(e.target.value)} placeholder={m.name} autoComplete="off" autoCapitalize="none" /></label>
     {err && <p className="bad" role="alert">{err}</p>}
-    <footer><button type="button" onClick={close}>Abbrechen</button><button className="danger solid" disabled={confirm.toLowerCase() !== m.name.toLowerCase()}>Löschen und installieren</button></footer>
+    <footer><button type="button" onClick={close}>Abbrechen</button><button className="danger solid" disabled={confirm.toLowerCase() !== m.name.toLowerCase()}>{live ? 'Live-System starten' : 'Löschen und installieren'}</button></footer>
   </form></Dialog>
 }
 

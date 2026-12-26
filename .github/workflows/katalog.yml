@@ -1,0 +1,67 @@
+# Lädt die Vorlagen beim Hersteller und installiert damit echte VMs per PXE.
+# Läuft nur auf Knopfdruck, weil ein voller Durchlauf viele Actions-Minuten braucht.
+name: Katalog prüfen
+on:
+  workflow_dispatch:
+    inputs:
+      liste:
+        description: 'JSON-Liste aus "vorlage firmware sprache desktop", leer = nur Adressen prüfen'
+        default: '["debian-13 bios", "almalinux-9 uefi"]'
+  push:
+    branches: ['katalog-test']
+permissions:
+  contents: read
+jobs:
+  adressen:
+    runs-on: ubuntu-24.04
+    outputs:
+      liste: ${{ steps.l.outputs.liste }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - id: l
+        env:
+          L: ${{ inputs.liste }}
+        run: |
+          [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || L=$(cat .github/katalog-test.json)
+          echo "liste=$(jq -c . <<< "${L:-[]}")" >> "$GITHUB_OUTPUT"
+      - run: PXEKVM_ONLINE=1 go test ./internal/server -run 'TestCatalogOnline' -v
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc make liblzma-dev
+      - run: bash scripts/build-release.sh v0.0.0
+      - uses: actions/upload-artifact@v4
+        with: { name: paket, path: dist/pxekvm-v0.0.0.tar.gz, retention-days: 3 }
+  installation:
+    needs: adressen
+    if: needs.adressen.outputs.liste != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        was: ${{ fromJSON(needs.adressen.outputs.liste) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with: { name: paket, path: dist }
+      - run: |
+          tar -xzf dist/*.tar.gz -C dist
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 qemu-utils ovmf swtpm socat imagemagick >/dev/null
+          ls -la /dev/kvm; df -h / | tail -1; free -g | sed -n 2p
+      - run: sudo MEM="$([[ $WAS = win* || $WAS = server* || $WAS = mint* ]] && echo 9216 || echo 6144)" bash scripts/e2e.sh $WAS
+        env:
+          WAS: ${{ matrix.was }}
+      - if: always()
+        run: sudo chmod -R a+rX /tmp/e2e; ls /tmp/e2e/shots | tail -3
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bilder-${{ strategy.job-index }}
+          path: |
+            /tmp/e2e/shots
+            /tmp/e2e/*.log
+          retention-days: 5

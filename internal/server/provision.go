@@ -78,16 +78,10 @@ func (s *Server) preload() {
 	}
 	s.db.Exec(`DELETE FROM settings WHERE key='preload'`)
 	for _, k := range keys {
-		for _, c := range catalog {
-			if c.Key != k {
-				continue
-			}
-			i, err := s.newImage(c.Name, c.Kind, Spec{})
-			if err != nil {
+		if c := findCatalog(k); c != nil {
+			if _, err := s.startCatalog(*c, "de"); err != nil {
 				slog.Error("Vorlage", "name", c.Name, "err", err)
-				continue
 			}
-			s.background(i, func(ctx context.Context) error { return s.loadCatalog(ctx, i, c) })
 		}
 	}
 }

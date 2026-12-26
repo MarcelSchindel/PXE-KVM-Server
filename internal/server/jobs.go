@@ -46,6 +46,7 @@ type Params struct {
 	Disk       string `json:"disk"`
 	ProductKey string `json:"productKey,omitempty"`
 	Edition    int    `json:"edition"`
+	Desktop    bool   `json:"desktop"`           // grafische Oberfläche mitinstallieren
 	OldBoot    string `json:"oldBoot,omitempty"` // ursprüngliche Boot-Reihenfolge einer Proxmox-VM
 }
 
@@ -185,10 +186,12 @@ func (s *Server) jobRoutes(m *http.ServeMux) {
 			return nil, bad("Für diesen Rechner läuft schon eine Installation")
 		}
 		in.Params.OldBoot = ""
-		if err := in.Params.check(img.Kind); err != nil {
+		if img.Kind == "live" { // Live-Systeme fragen selbst nach allem
+			in.Params = Params{Hostname: x.Name}
+		} else if err := in.Params.check(img.Kind); err != nil {
 			return nil, err
 		}
-		if img.Kind != "windows" {
+		if img.Kind != "windows" && img.Kind != "live" {
 			in.Params.Hash, in.Params.Password = shadowHash(in.Params.Password), ""
 		}
 		p, _ := json.Marshal(in.Params)

@@ -31,12 +31,19 @@ type Spec struct {
 	SDI     string `json:"sdi,omitempty"`
 	WIM     string `json:"wim,omitempty"`
 	URL     string `json:"url,omitempty"`
+
+	Key      string    `json:"key,omitempty"`      // Vorlage, aus der es stammt
+	Distro   string    `json:"distro,omitempty"`   // kali, fedora, el, mint, arch
+	Source   string    `json:"source,omitempty"`   // Paketquellen für Kickstart
+	Editions []Edition `json:"editions,omitempty"` // Ausgaben in einem Windows-Image
+	Lang     string    `json:"lang,omitempty"`     // Sprache eines Windows-Images
+	DropISO  bool      `json:"dropIso,omitempty"`  // ISO nach dem Entpacken löschen
 }
 
 type Image struct {
 	ID       int64   `json:"id"`
 	Name     string  `json:"name"`
-	Kind     string  `json:"kind"`   // debian, ubuntu, windows, linux, iso
+	Kind     string  `json:"kind"`   // debian, ubuntu, kickstart, windows, live, linux, iso
 	Status   string  `json:"status"` // loading, preparing, ready, error
 	Error    string  `json:"error"`
 	Size     int64   `json:"size"`
@@ -113,6 +120,9 @@ func (s *Server) failImage(i *Image, err error) {
 // store schreibt einen Datenstrom in den Image-Ordner und bildet die Prüfsumme.
 func (s *Server) store(i *Image, name string, r io.Reader, size int64) (int64, string, error) {
 	p := filepath.Join(s.imageDir(i.ID), name)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return 0, "", err
+	}
 	f, err := os.Create(p + ".part")
 	if err != nil {
 		return 0, "", err
@@ -156,6 +166,62 @@ func (s *Server) store(i *Image, name string, r io.Reader, size int64) (int64, s
 
 var fetchClient = &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, ResponseHeaderTimeout: 30 * time.Second}}
 
+// resumeBody setzt einen abgebrochenen Download an derselben Stelle fort.
+type resumeBody struct {
+	ctx   context.Context
+	url   string
+	etag  string
+	body  io.ReadCloser
+	n     int64
+	size  int64
+	tries int
+}
+
+func (b *resumeBody) Read(p []byte) (int, error) {
+	for {
+		k, err := b.body.Read(p)
+		b.n += int64(k)
+		if err == nil || k > 0 {
+			return k, nil
+		}
+		if b.size <= 0 || b.n >= b.size {
+			return 0, err
+		}
+		if b.tries >= 20 || b.ctx.Err() != nil {
+			return 0, errors.Join(errors.New("Verbindung abgebrochen"), b.ctx.Err())
+		}
+		b.tries++
+		select {
+		case <-b.ctx.Done():
+			return 0, b.ctx.Err()
+		case <-time.After(retryWait):
+		}
+		req, err := http.NewRequestWithContext(b.ctx, "GET", b.url, nil)
+		if err != nil {
+			return 0, err
+		}
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", b.n))
+		if b.etag != "" {
+			req.Header.Set("If-Range", b.etag)
+		}
+		resp, err := fetchClient.Do(req)
+		if err != nil {
+			continue
+		}
+		if resp.StatusCode != http.StatusPartialContent {
+			resp.Body.Close()
+			if resp.StatusCode >= 500 {
+				continue
+			}
+			return 0, errors.New("Verbindung abgebrochen, der Server kann den Download nicht fortsetzen")
+		}
+		b.body.Close()
+		b.body = resp.Body
+	}
+}
+
+var retryWait = 3 * time.Second
+
 func (s *Server) fetch(ctx context.Context, i *Image, u, name, want string) (int64, error) {
 	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
 	if err != nil {
@@ -165,11 +231,18 @@ func (s *Server) fetch(ctx context.Context, i *Image, u, name, want string) (int
 	if err != nil {
 		return 0, err
 	}
-	defer resp.Body.Close()
+	b := &resumeBody{ctx: ctx, url: resp.Request.URL.String(), etag: resp.Header.Get("ETag"), body: resp.Body, size: resp.ContentLength}
+	if strings.HasPrefix(b.etag, "W/") {
+		b.etag = ""
+	}
+	defer func() { b.body.Close() }()
 	if resp.StatusCode != 200 {
 		return 0, fmt.Errorf("%s: %s", u, resp.Status)
 	}
-	n, sum, err := s.store(i, name, resp.Body, resp.ContentLength)
+	if free := freeSpace(s.cfg.DataDir); free > 0 && resp.ContentLength > free {
+		return 0, errors.New("Auf dem Server ist nicht genug Speicherplatz frei")
+	}
+	n, sum, err := s.store(i, name, b, resp.ContentLength)
 	if err != nil {
 		return n, err
 	}
@@ -209,54 +282,6 @@ func sumFor(list string, re *regexp.Regexp) (sum, file string) {
 		}
 	}
 	return
-}
-
-type catalogEntry struct {
-	Key  string `json:"key"`
-	Name string `json:"name"`
-	Kind string `json:"kind"`
-	base string
-}
-
-var catalog = []catalogEntry{
-	{"debian-13", "Debian 13 (trixie)", "debian", "https://deb.debian.org/debian/dists/trixie/main/installer-amd64/current/images"},
-	{"debian-12", "Debian 12 (bookworm)", "debian", "https://deb.debian.org/debian/dists/bookworm/main/installer-amd64/current/images"},
-	{"ubuntu-26.04", "Ubuntu Server 26.04 LTS", "ubuntu", "https://releases.ubuntu.com/26.04"},
-	{"ubuntu-24.04", "Ubuntu Server 24.04 LTS", "ubuntu", "https://releases.ubuntu.com/24.04"},
-}
-
-func (s *Server) loadCatalog(ctx context.Context, i *Image, c catalogEntry) error {
-	sums, err := fetchText(ctx, c.base+"/SHA256SUMS")
-	if err != nil {
-		return err
-	}
-	if c.Kind == "ubuntu" {
-		sum, file := sumFor(sums, regexp.MustCompile(`^ubuntu-[\d.]+-live-server-amd64\.iso$`))
-		if file == "" {
-			return errors.New("kein Server-Image in der Prüfsummenliste gefunden")
-		}
-		if i.Size, err = s.fetch(ctx, i, c.base+"/"+file, "image.iso", sum); err != nil {
-			return err
-		}
-		return s.prepareISO(ctx, i)
-	}
-	var total int64
-	for _, f := range []struct{ src, dst string }{
-		{"netboot/debian-installer/amd64/linux", "linux"},
-		{"netboot/debian-installer/amd64/initrd.gz", "initrd.gz"},
-		{"netboot/debian-installer/amd64/bootnetx64.efi", "shimx64.efi"}} {
-		sum, _ := sumFor(sums, regexp.MustCompile("^"+regexp.QuoteMeta(f.src)+"$"))
-		if sum == "" {
-			return fmt.Errorf("keine Prüfsumme für %s", f.src)
-		}
-		n, err := s.fetch(ctx, i, c.base+"/"+f.src, f.dst, sum)
-		if err != nil {
-			return err
-		}
-		total += n
-	}
-	i.Size, i.SHA256, i.Status = total, "", "ready"
-	return s.saveImage(i)
 }
 
 // findPath sucht einen Pfad unabhängig von Groß- und Kleinschreibung.
@@ -311,23 +336,51 @@ func (s *Server) prepareISO(ctx context.Context, i *Image) error {
 		}
 		exec.Command("chmod", "-R", "u=rwX,go=rX", to).Run()
 		i.Kind = "windows"
-	case has("casper/vmlinuz") && has("casper/initrd") && has("ubuntu-server"):
-		tmp := filepath.Join(dir, "tmp")
-		defer os.RemoveAll(tmp)
-		if err := extract(tmp, "casper/vmlinuz", "casper/initrd", "EFI/boot/bootx64.efi"); err != nil {
-			return err
-		}
-		for src, dst := range map[string]string{"casper/vmlinuz": "vmlinuz", "casper/initrd": "initrd", "efi/boot/bootx64.efi": "shimx64.efi"} {
-			p := findPath(tmp, src)
-			if p == "" {
-				return fmt.Errorf("%s fehlt im Image", src)
-			}
-			if err := os.Rename(filepath.Join(tmp, p), filepath.Join(dir, dst)); err != nil {
+		s.readWindows(i, to)
+		if i.Spec.DropISO { // sonst läge alles doppelt auf der Platte
+			if err := os.Remove(iso); err != nil {
 				return err
 			}
-			os.Chmod(filepath.Join(dir, dst), 0o644)
+			i.Spec.Disk = ""
 		}
-		i.Kind = "ubuntu"
+	case has("arch/boot/x86_64/vmlinuz-linux") && has("arch/x86_64/airootfs"):
+		to := filepath.Join(dir, "iso")
+		if err := extract(to, "arch/boot/x86_64", "arch/x86_64"); err != nil {
+			return err
+		}
+		exec.Command("chmod", "-R", "u=rwX,go=rX", to).Run()
+		for src, dst := range map[string]string{"vmlinuz-linux": "vmlinuz", "initramfs-linux.img": "initrd"} {
+			if err := os.Rename(filepath.Join(to, "arch/boot/x86_64", src), filepath.Join(dir, dst)); err != nil {
+				return err
+			}
+		}
+		i.Kind, i.Spec.Distro = "live", "arch"
+	case has("casper/vmlinuz") && has("casper/initrd"):
+		tmp := filepath.Join(dir, "tmp")
+		defer os.RemoveAll(tmp)
+		if err := extract(tmp, "casper/vmlinuz", "casper/initrd*", "EFI/boot/bootx64.efi"); err != nil {
+			return err
+		}
+		for _, f := range [][]string{{"vmlinuz", "casper/vmlinuz"}, {"initrd", "casper/initrd", "casper/initrd.lz", "casper/initrd.gz"}, {"shimx64.efi", "efi/boot/bootx64.efi"}} {
+			p := ""
+			for _, src := range f[1:] {
+				if p == "" {
+					p = findPath(tmp, src)
+				}
+			}
+			if p == "" {
+				return fmt.Errorf("%s fehlt im Image", f[1])
+			}
+			if err := os.Rename(filepath.Join(tmp, p), filepath.Join(dir, f[0])); err != nil {
+				return err
+			}
+			os.Chmod(filepath.Join(dir, f[0]), 0o644)
+		}
+		// Der Ubuntu-Server-Installer liest eine Antwortdatei, Desktop-Images starten als Live-System.
+		i.Kind, i.Spec.Distro = "live", "casper"
+		if has("ubuntu-server") {
+			i.Kind, i.Spec.Distro = "ubuntu", ""
+		}
 	}
 	i.Status = "ready"
 	return s.saveImage(i)
@@ -371,20 +424,17 @@ func (s *Server) imageRoutes(m *http.ServeMux) {
 		return map[string]any{"images": out, "catalog": catalog, "free": freeSpace(s.cfg.DataDir)}, nil
 	}))
 	m.HandleFunc("POST /api/images/catalog", s.admin(func(w http.ResponseWriter, r *http.Request) (any, error) {
-		var in struct{ Key string }
+		var in struct{ Key, Lang string }
 		if err := readJSON(r, &in); err != nil {
 			return nil, err
 		}
-		for _, c := range catalog {
-			if c.Key == in.Key {
-				i, err := s.newImage(c.Name, c.Kind, Spec{})
-				if err != nil {
-					return nil, err
-				}
-				s.log(r, "Image wird geladen", c.Name)
-				s.background(i, func(ctx context.Context) error { return s.loadCatalog(ctx, i, c) })
-				return i, nil
+		if c := findCatalog(in.Key); c != nil {
+			i, err := s.startCatalog(*c, in.Lang)
+			if err != nil {
+				return nil, err
 			}
+			s.log(r, "Image wird geladen", i.Name)
+			return i, nil
 		}
 		return nil, bad("Unbekanntes Image")
 	}))

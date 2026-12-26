@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# Echter Durchlauf auf einem Testrechner mit KVM (nicht auf einem produktiven System):
+# installiert das gebaute Paket, lädt eine Vorlage und installiert damit eine VM per PXE.
+#   sudo bash scripts/e2e.sh almalinux-9 [bios|uefi] [de|en] [desktop]
+set -euo pipefail
+KEY=$1 FW=${2:-bios} LANG_=${3:-de} DESK=${4:-}
+PKG=$(realpath dist/pxekvm)
+W=/tmp/e2e; rm -rf $W; mkdir -p $W/shots; cd $W
+PW='Test-Passwort-1'
+log() { printf '%(%H:%M:%S)T  %s\n' -1 "$*"; }
+
+(cd "$PKG" && bash install.sh)
+printf 'ADMIN_NAME=test\nADMIN_PASSWORD=%s\nPXE=1\nIMAGES=\n' "$PW" | (cd / && sudo -u pxekvm /usr/local/bin/pxekvm-server -provision)
+systemctl restart pxekvm-server
+IP=$(ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')
+api() { curl -fsSk --retry 5 --retry-connrefused -b $W/ck -c $W/ck -X "$1" "https://$IP/api$2" ${3:+-H 'Content-Type: application/json' -d "$3"}; }
+sleep 3
+api POST /login "$(jq -n --arg p "$PW" '{name:"test",password:$p}')" >/dev/null
+
+log "Vorlage $KEY wird geladen"
+IMG=$(api POST /images/catalog "{\"key\":\"$KEY\",\"lang\":\"$LANG_\"}" | jq .id)
+while :; do
+  I=$(api GET /images | jq -c ".images[] | select(.id==$IMG)")
+  case $(jq -r .status <<< "$I") in
+    ready) break ;;
+    error) log "Fehler: $(jq -r .error <<< "$I")"; exit 1 ;;
+  esac
+  sleep 5
+done
+log "Bereit: $(jq -c '{name,kind,size,spec}' <<< "$I")"
+KIND=$(jq -r .kind <<< "$I")
+ED=$(jq -r '[.spec.editions[]? | select(.core|not)][0].index // 1' <<< "$I")
+
+MAC=52:54:00:12:34:56
+ID=$(api POST /machines "{\"name\":\"pc1\",\"mac\":\"$MAC\",\"console\":\"none\"}" | jq .id)
+ssh-keygen -q -t ed25519 -N '' -f $W/key
+P=$(jq -n --arg k "$(cat $W/key.pub)" --argjson e "$ED" --argjson d "$([ -n "$DESK" ] && echo true || echo false)" \
+  '{hostname:"pc1",username:"marcel",password:"Geheim-1234",sshKey:$k,disk:"",productKey:"",edition:$e,desktop:$d}')
+api POST "/machines/$ID/install" "$(jq -n --argjson i "$IMG" --argjson p "$P" '{imageId:$i,start:false,confirm:"pc1",params:$p}')"
+
+# Zweite Festplatte: Sie muss die Installation unverändert überstehen.
+qemu-img create -q -f qcow2 disk.qcow2 40G
+head -c 64M /dev/zero | tr '\0' 'X' > zweite.img; SUM=$(sha256sum < zweite.img)
+Q=(-enable-kvm -cpu host -smp 4 -m "${MEM:-6144}" -display none -vga std -monitor "unix:$W/mon,server,nowait" -serial "file:$W/serial.log" -device qemu-xhci -device usb-tablet)
+NET="user,id=n,hostfwd=tcp:127.0.0.1:2222-:22"
+if [ "$FW" = bios ]; then
+  NET+=",bootfile=http://$IP/start.ipxe"
+else
+  cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd vars.fd
+  Q+=(-machine "q35,smm=on" -global driver=cfi.pflash01,property=secure,value=on
+    -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd -drive if=pflash,format=raw,file=vars.fd)
+  NET+=",tftp=/var/lib/pxekvm/tftp,bootfile=snponly-shim.efi"
+  mkdir tpm; swtpm socket --tpm2 --tpmstate dir=tpm --ctrl type=unixio,path=tpm/sock --daemon
+  Q+=(-chardev "socket,id=tpm,path=$W/tpm/sock" -tpmdev emulator,id=t,chardev=tpm -device tpm-crb,tpmdev=t)
+fi
+if [ "$KIND" = windows ]; then
+  Q+=(-drive file=disk.qcow2,if=none,id=d,discard=unmap -device ide-hd,drive=d,bus=ide.0,bootindex=2 -device "e1000e,netdev=n,mac=$MAC,bootindex=1")
+else
+  Q+=(-device virtio-scsi-pci -drive file=disk.qcow2,if=none,id=d,discard=unmap -device scsi-hd,drive=d,bootindex=2
+    -drive file=zweite.img,if=none,id=z,format=raw -device scsi-hd,drive=z -device "virtio-net-pci,netdev=n,mac=$MAC,bootindex=1")
+fi
+qemu-system-x86_64 "${Q[@]}" -netdev "$NET" &
+VM=$!
+trap 'kill $VM 2>/dev/null || true; journalctl -u pxekvm-server --no-pager > $W/server.log' EXIT
+shot() { echo "screendump $W/shots/$1.ppm" | socat - "unix-connect:$W/mon" >/dev/null 2>&1 && sleep 1 && convert "$W/shots/$1.ppm" "$W/shots/$1.png" 2>/dev/null && rm -f "$W/shots/$1.ppm" || true; }
+
+n=0 END=$((SECONDS + ${MAXMIN:-60} * 60))
+while :; do
+  J=$(api GET /machines | jq -c "(.machines? // .)[] | select(.id==$ID) | .job")
+  S=$(jq -r .status <<< "$J")
+  [ "$S" = "${LAST:-}" ] || { log "Auftrag: $S"; LAST=$S; }
+  if [ "$KIND" = live ] && [ "$S" = installing ] && [ -z "${LIVE:-}" ]; then LIVE=1; END=$((SECONDS + 300)); fi
+  [ $((n++ % 4)) -ne 0 ] || shot "$(printf '%04d' "$n")"
+  case $S in
+    done) break ;;
+    failed|cancelled) jq . <<< "$J"; exit 1 ;;
+  esac
+  kill -0 $VM 2>/dev/null || { log "Die VM ist beendet"; exit 1; }
+  if [ $SECONDS -gt $END ]; then
+    [ -z "${LIVE:-}" ] || { log "Live-System läuft, siehe Bildschirmfotos"; exit 0; }
+    log "Zeit abgelaufen"; jq . <<< "$J"; exit 1
+  fi
+  sleep 15
+done
+jq -r '.events[].text' <<< "$J"
+[ "$KIND" != windows ] || { sleep 60; shot zuletzt; log "Windows ist installiert und angemeldet"; exit 0; }
+
+log "Warte auf den Start von der Festplatte"
+for i in $(seq 1 60); do
+  if OUT=$(ssh -i key -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 -o BatchMode=yes -o LogLevel=ERROR marcel@127.0.0.1 \
+    'hostname; . /etc/os-release; echo "$PRETTY_NAME"; echo Geheim-1234 | sudo -S -p "" id -un; systemctl get-default; findmnt -no SOURCE /'); then break; fi
+  [ "$i" -lt 60 ] || { shot zuletzt; log "Das installierte System ist nicht per SSH erreichbar"; exit 1; }
+  sleep 10
+done
+shot zuletzt
+echo "$OUT"
+grep -qx pc1 <<< "$OUT" && grep -qx root <<< "$OUT" || { log "Hostname oder sudo stimmt nicht"; exit 1; }
+[ -z "$DESK" ] || grep -qx graphical.target <<< "$OUT"
+kill $VM; wait $VM 2>/dev/null || true
+[ "$(sha256sum < zweite.img)" = "$SUM" ] || { log "Die zweite Festplatte wurde verändert"; exit 1; }
+log "Alles in Ordnung"

@@ -112,7 +112,17 @@ func (s *Server) bootScript(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, localBoot, "Image fehlt")
 		return
 	}
-	script, err := s.render(ipxeScripts[img.Kind], s.vars(m, j, img))
+	v := s.vars(m, j, img)
+	if img.Kind == "linux" { // eigene Kernel-Parameter dürfen Platzhalter enthalten
+		c, err := s.render(img.Spec.Cmdline, v)
+		if err != nil {
+			s.setJob(j, "failed", "Kernel-Parameter: "+err.Error())
+			fmt.Fprintf(w, localBoot, "Fehler in den Kernel-Parametern")
+			return
+		}
+		v.Spec.Cmdline = string(c)
+	}
+	script, err := s.render(ipxeScripts[img.Kind], v)
 	if err != nil {
 		slog.Error("Boot-Skript", "err", err)
 		s.setJob(j, "failed", "Boot-Skript: "+err.Error())
@@ -122,6 +132,9 @@ func (s *Server) bootScript(w http.ResponseWriter, r *http.Request) {
 	s.db.Exec(`UPDATE jobs SET boots=boots+1 WHERE id=?`, j.ID)
 	if !s.setJob(j, "booting", "Netzwerk-Boot erkannt ("+ip+"), Installer wird geladen") {
 		s.jobEvent(j.ID, "Erneuter Netzwerk-Boot")
+	}
+	if img.Kind == "live" {
+		s.setJob(j, "installing", "Live-System gestartet. Bitte auf der Konsole installieren und danach als fertig markieren")
 	}
 	if img.Kind == "linux" && img.Spec.Answer == "" {
 		s.setJob(j, "installing", "Gestartet. Dieses Image meldet sich nicht zurück, bitte am Ende als fertig markieren")
@@ -175,7 +188,7 @@ func (s *Server) bootFile(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Vorlage fehlerhaft", 500)
 		return
 	}
-	if file == "preseed.cfg" || file == "user-data" || file == "install.bat" || file == "answer" {
+	if file == "preseed.cfg" || file == "user-data" || file == "install.bat" || file == "ks.cfg" || file == "answer" {
 		s.setJob(j, "installing", "Installer läuft")
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -186,6 +199,7 @@ type bootVars struct {
 	Server, Files, Boot     string
 	Host                    string
 	Name                    string
+	Lang                    string // Anzeigesprache eines Windows-Images
 	P                       Params
 	Spec                    Spec
 	SMBUser, SMBPass, Share string
@@ -193,7 +207,11 @@ type bootVars struct {
 
 func (s *Server) vars(m *Machine, j *Job, img *Image) bootVars {
 	b := s.bootBase()
-	return bootVars{Server: b, Host: s.host(), Files: fmt.Sprintf("%s/files/%d", b, img.ID), Boot: b + "/boot/" + j.token,
+	lang := img.Spec.Lang
+	if lang == "" {
+		lang = "de-DE"
+	}
+	return bootVars{Lang: lang, Server: b, Host: s.host(), Files: fmt.Sprintf("%s/files/%d", b, img.ID), Boot: b + "/boot/" + j.token,
 		Name: m.Name, P: j.params, Spec: img.Spec, SMBUser: s.cfg.SMBUser, SMBPass: s.cfg.SMBPass,
 		Share: fmt.Sprintf(`\\%s\pxekvm\%d\iso`, s.host(), img.ID)}
 }
