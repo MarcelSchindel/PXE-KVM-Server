@@ -36,6 +36,8 @@ cat > /etc/samba/pxekvm.conf <<'CONF'
 [pxekvm]
   path = /var/lib/pxekvm/images
   read only = yes
+  # sonst verweigert Samba den Start von setup.exe, weil den Dateien das x-Recht fehlt
+  acl allow execute always = yes
   guest ok = no
   valid users = pxekvm
   browseable = no

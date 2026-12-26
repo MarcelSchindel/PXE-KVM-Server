@@ -67,7 +67,7 @@ ende() {
   local rc=$?
   if [ $rc -ne 0 ]; then # Bildschirm als Text ins Protokoll
     shot ende
-    n=4; [ "$KIND" != windows ] || n=40
+    n=4; [ "$KIND" != windows ] || n=12
     for f in $(find shots -name '*.png' | sort | tail -$n); do
       cmp -s "$f" vorher.png && continue; cp "$f" vorher.png # gleiche Bilder nur einmal
       lesen "$f"
@@ -88,6 +88,8 @@ while :; do
   [ "$S" = "${LAST:-}" ] || { log "Auftrag: $S"; LAST=$S; }
   if [ "$KIND" = live ] && [ "$S" = installing ] && [ -z "${LIVE:-}" ]; then LIVE=1; END=$((SECONDS + 300)); fi
   [ $((n++ % 4)) -ne 0 ] || shot "$(printf '%04d' "$n")"
+  B=$(find shots -name '*.png' | sort | tail -1)
+  if [ "$KIND" = windows ] && [ -n "$B" ] && lesen "$B" | grep -q 'Setup wurde beendet'; then log "Das Windows-Setup ist gescheitert"; exit 1; fi
   case $S in
     done) break ;;
     failed|cancelled) jq . <<< "$J"; exit 1 ;;
