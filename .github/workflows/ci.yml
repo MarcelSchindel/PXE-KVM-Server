@@ -1,0 +1,29 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq dnsmasq-base edid-decode shellcheck
+      - run: cd web && npm ci && npm run build
+      # go.sum neu erzeugen, dabei prüft Go jede Prüfsumme gegen die öffentliche Datenbank
+      - name: Prüfsummen der Abhängigkeiten
+        run: |
+          mv go.sum /tmp/go.sum.repo
+          GOFLAGS=-mod=mod go build ./...
+          ! grep -vxFf go.sum /tmp/go.sum.repo
+          cp /tmp/go.sum.repo go.sum
+      - run: test -z "$(gofmt -l cmd internal web)"
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: shellcheck deploy/*.sh scripts/*.sh

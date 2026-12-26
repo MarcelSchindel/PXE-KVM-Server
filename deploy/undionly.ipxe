@@ -1,0 +1,12 @@
+#!ipxe
+# Fest in undionly.kpxe eingebaut. Das eigentliche Startskript liegt neben der
+# Boot-Datei auf dem TFTP-Server. So lädt sich iPXE nicht endlos selbst nach, wenn
+# ein fremder DHCP-Server nur "undionly.kpxe" vorgibt.
+:start
+dhcp || goto wait
+isset ${proxydhcp/next-server} && chain --autofree tftp://${proxydhcp/next-server}/autoexec.ipxe && exit 0 ||
+isset ${next-server} && chain --autofree tftp://${next-server}/autoexec.ipxe && exit 0 ||
+:wait
+echo PXE-KVM: kein Startskript, neuer Versuch in 3 Sekunden
+sleep 3
+goto start
