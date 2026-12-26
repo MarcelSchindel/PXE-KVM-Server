@@ -205,6 +205,11 @@ func TestAnswerFiles(t *testing.T) {
 	must(get("debian", "preseed.cfg", ""), "deb.debian.org", "gnome-desktop")
 	must(get("ubuntu", "user-data", ""), "  packages: [ubuntu-desktop-minimal]\n  updates")
 	must(get("windows", "unattend.xml", ""), "<UILanguage>en-US</UILanguage>", "<InputLocale>de-DE</InputLocale>")
+	if strings.Contains(get("windows", "unattend.xml", ""), "AdministratorPassword") {
+		t.Error("Administratorkennwort nur unter Windows Server")
+	}
+	img.Spec.Editions = []Edition{{1, "Windows Server 2022 Standard", false}}
+	must(get("windows", "unattend.xml", ""), "<AdministratorPassword><Value>geheim12</Value>")
 	must(get("windows", "install.bat", ""), `Z:\sources\setup.exe`)
 }
 

@@ -40,6 +40,16 @@ Das Setup schaltet PXE ein, ändern lässt es sich unter *Einstellungen*. Es gil
 - Nur Rechner mit einem bestätigten Auftrag werden installiert. Alle anderen starten von ihrer Festplatte.
 - Die VM muss im selben Netz stehen wie die Rechner. Für andere VLANs im DHCP-Server als Netzwerk-Boot die IP der VM und die Datei `snponly-shim.efi` eintragen, für alte BIOS-Rechner `undionly.kpxe`.
 
+### Fertige Vorlagen
+
+Unter *Images* lädt der Server die Dateien selbst beim Hersteller und nimmt dabei die aktuelle Version:
+
+- **Linux, ohne Fragen:** Debian, Ubuntu, Fedora, AlmaLinux, Rocky Linux, CentOS Stream, Kali. Auf Wunsch mit grafischer Oberfläche.
+- **Linux, von Hand:** Linux Mint und Arch Linux starten als Live-System, installiert wird auf der Konsole.
+- **Windows, ohne Fragen:** die offiziellen Testversionen von Windows 11 Enterprise (90 Tage) und Windows Server 2025, 2022 und 2019 (180 Tage), auf Deutsch oder Englisch. Es gelten die Bedingungen von Microsoft. Andere Windows-ISOs lassen sich hochladen.
+
+Windows braucht UEFI, eine Netzwerkkarte und einen Festplatten-Controller mit Treiber im Image. In Proxmox heißt das: Netzwerkkarte `e1000e` und Festplatte an `sata0`, Windows 11 zusätzlich mit TPM 2.0. Zum Laden müssen etwa 18 GB frei sein, danach bleiben 5 bis 8 GB belegt.
+
 Die Antwortdatei mit dem Passwort-Hash (bei Windows dem Passwort) geht unverschlüsselt durchs lokale Netz, das ist bei PXE nicht anders möglich. Sie ist nur während des Auftrags abrufbar. Am besten ein Startpasswort verwenden und später ändern.
 
 ## KVM-Box bauen

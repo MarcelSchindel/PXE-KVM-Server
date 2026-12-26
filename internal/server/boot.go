@@ -203,6 +203,7 @@ type bootVars struct {
 	Host                    string
 	Name                    string
 	Lang                    string // Anzeigesprache eines Windows-Images
+	WinServer               bool   // Windows Server verlangt ein Kennwort für das eingebaute Administratorkonto
 	P                       Params
 	Spec                    Spec
 	SMBUser, SMBPass, Share string
@@ -214,7 +215,11 @@ func (s *Server) vars(m *Machine, j *Job, img *Image) bootVars {
 	if lang == "" {
 		lang = "de-DE"
 	}
-	return bootVars{Lang: lang, Server: b, Host: s.host(), Files: fmt.Sprintf("%s/files/%d", b, img.ID), Boot: b + "/boot/" + j.token,
+	srv := false
+	for _, e := range img.Spec.Editions {
+		srv = srv || strings.Contains(e.Name, "Server")
+	}
+	return bootVars{Lang: lang, WinServer: srv, Server: b, Host: s.host(), Files: fmt.Sprintf("%s/files/%d", b, img.ID), Boot: b + "/boot/" + j.token,
 		Name: m.Name, P: j.params, Spec: img.Spec, SMBUser: s.cfg.SMBUser, SMBPass: s.cfg.SMBPass,
 		Share: fmt.Sprintf(`\\%s\pxekvm\%d\iso`, s.host(), img.ID)}
 }

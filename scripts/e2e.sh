@@ -51,7 +51,7 @@ else
   [ "$FW" = uefi ] || VARS=OVMF_VARS_4M.fd # Secure Boot aus
   cp /usr/share/OVMF/$VARS vars.fd
   Q+=(-machine "q35,smm=on" -global driver=cfi.pflash01,property=secure,value=on
-    -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/$CODE -drive if=pflash,format=raw,file=vars.fd)
+    -drive if=pflash,format=raw,readonly=on,file="/usr/share/OVMF/$CODE" -drive if=pflash,format=raw,file=vars.fd)
   NET+=",tftp=/var/lib/pxekvm/tftp,bootfile=snponly-shim.efi"
   mkdir tpm; swtpm socket --tpm2 --tpmstate dir=tpm --ctrl type=unixio,path=tpm/sock --daemon
   Q+=(-chardev "socket,id=tpm,path=$W/tpm/sock" -tpmdev emulator,id=t,chardev=tpm -device tpm-crb,tpmdev=t)
@@ -64,7 +64,7 @@ else
 fi
 qemu-system-x86_64 "${Q[@]}" -netdev "$NET" &
 VM=$!
-lesen() { echo "--- $1"; convert "$1" -colorspace Gray -resize 250% -negate png:- | tesseract - - --psm 6 2>/dev/null | grep -v '^ *$' | head -50; }
+lesen() { echo "--- $1"; convert "$1" -colorspace Gray -resize 250% -negate png:- | tesseract - - --psm 6 2>/dev/null | grep -v '^ *$' | head -50 || true; }
 ende() {
   local rc=$?
   if [ $rc -ne 0 ]; then # Bildschirm als Text ins Protokoll
@@ -91,7 +91,7 @@ while :; do
   if [ "$KIND" = live ] && [ "$S" = installing ] && [ -z "${LIVE:-}" ]; then LIVE=1; END=$((SECONDS + 300)); fi
   [ $((n++ % 4)) -ne 0 ] || shot "$(printf '%04d' "$n")"
   B=$(find shots -name '*.png' | sort | tail -1)
-  if [ "$KIND" = windows ] && [ -n "$B" ] && lesen "$B" | grep -q 'Setup wurde beendet'; then log "Das Windows-Setup ist gescheitert"; exit 1; fi
+  if [ "$KIND" = windows ] && [ -n "$B" ] && lesen "$B" | grep -q 'Setup wurde beendet'; then lesen "$B"; log "Das Windows-Setup ist gescheitert"; exit 1; fi
   case $S in
     done) break ;;
     failed|cancelled) jq . <<< "$J"; exit 1 ;;

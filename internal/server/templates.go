@@ -265,7 +265,9 @@ curl -fsS {{.Boot}}/failed || true
     </component>
     <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
       <OOBE><HideEULAPage>true</HideEULAPage><HideOnlineAccountScreens>true</HideOnlineAccountScreens><HideWirelessSetupInOOBE>true</HideWirelessSetupInOOBE><ProtectYourPC>3</ProtectYourPC></OOBE>
-      <UserAccounts><LocalAccounts><LocalAccount wcm:action="add">
+      <UserAccounts>{{if .WinServer}}
+        <AdministratorPassword><Value>{{xml .P.Password}}</Value><PlainText>true</PlainText></AdministratorPassword>{{end}}
+        <LocalAccounts><LocalAccount wcm:action="add">
         <Name>{{xml .P.Username}}</Name><Group>Administrators</Group>
         <Password><Value>{{xml .P.Password}}</Value><PlainText>true</PlainText></Password>
       </LocalAccount></LocalAccounts></UserAccounts>
