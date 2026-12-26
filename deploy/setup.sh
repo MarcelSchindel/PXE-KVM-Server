@@ -9,7 +9,10 @@
 #   --ip 10.10.1.50/24|dhcp  --gw 10.10.1.1  --dns 10.10.1.1  --cores 2  --memory 2048  --disk 64
 #   --admin marcel  --no-pxe  --no-proxmox  --no-images
 #   Das Passwort lässt sich mit der Umgebungsvariablen PXEKVM_PASSWORD vorgeben.
-set -euo pipefail
+set -Eeuo pipefail
+trap 'printf "\nFehler in Zeile %s: %s\n" "$LINENO" "$BASH_COMMAND" >&2' ERR
+# In Pipes liest der letzte Befehl immer alles (kein head, grep -q, awk exit): Sonst bricht
+# der Schreiber mit SIGPIPE ab, und pipefail beendet das Skript.
 
 ID='' NAME=pxekvm STORAGE='' BRIDGE='' VLAN='' IP='' GW='' DNS='' CORES=2 MEM=2048 DISK=64
 ADMIN='' PASSWORD=${PXEKVM_PASSWORD:-} PXE=1 PVE=1 IMAGES=debian-13 YES='' UPDATE='' GENERATED=''
@@ -88,9 +91,9 @@ questions() {
   stores=$(pvesm status --content images | awk 'NR>1 && $3=="active" {print $1}')
   [ -n "$stores" ] || die "Kein aktiver Speicher für VM-Festplatten gefunden."
   def=$(grep -x local-lvm <<< "$stores" || pvesm status --content images | awk 'NR>1 && $3=="active"' | sort -k6 -n | awk 'END {print $1}')
-  gw=$(ip -4 route show default | awk '{print $3; exit}')
+  gw=$(ip -4 route show default | awk '!n++ {print $3}')
   local br
-  br=$(ip -4 route show default | awk '{for (i=1;i<NF;i++) if ($i=="dev") print $(i+1)}' | head -1)
+  br=$(ip -4 route show default | awk '{for (i=1;i<NF;i++) if ($i=="dev" && !n++) print $(i+1)}')
   br=${br%%.*}; [[ $br == vmbr* ]] || br=vmbr0
 
   [ -n "$YES" ] || say "PXE-KVM einrichten (Enter übernimmt den Vorschlag)"
@@ -200,14 +203,14 @@ find_addr() {
   mac=$(qm config "$ID" | sed -n 's/^net0:.*virtio=\([0-9A-Fa-f:]*\).*/\1/p')
   mac=${mac,,}
   echo "Warte auf die DHCP-Adresse (MAC $mac) ..."
-  own=$(ip -4 -o addr show dev "$BRIDGE" | awk '{print $4; exit}')
+  own=$(ip -4 -o addr show dev "$BRIDGE" | awk '!n++ {print $4}')
   ADDR=''
   for i in $(seq 1 40); do
     if [ -n "$own" ]; then # Nachbarn ansprechen, damit die VM in der ARP-Tabelle steht
       for h in $(seq 1 254); do ping -c1 -W1 "${own%.*}.$h" >/dev/null 2>&1 & done
       wait
     fi
-    ADDR=$(ip -4 neigh | awk -v m="$mac" 'tolower($5)==m {print $1; exit}')
+    ADDR=$(ip -4 neigh | awk -v m="$mac" 'tolower($5)==m && !n++ {print $1}')
     [ -z "$ADDR" ] || return 0
     [ -n "$own" ] || break
     sleep 2
@@ -227,12 +230,12 @@ install_tool() {
 
 pve_access() { # eigener Benutzer mit wenigen Rechten, Zugang gilt nur für diese VM
   local privs="VM.Audit VM.Console VM.PowerMgmt VM.Config.Options" host fp json
-  if pveum role list --output-format json | grep -q '"roleid" *: *"PXEKVM"'; then
+  if pveum role list --output-format json | grep '"roleid" *: *"PXEKVM"' >/dev/null; then
     pveum role modify PXEKVM --privs "$privs"
   else
     pveum role add PXEKVM --privs "$privs"
   fi
-  pveum user list --output-format json | grep -q '"userid" *: *"pxekvm@pve"' || pveum user add pxekvm@pve --comment "PXE-KVM Server"
+  pveum user list --output-format json | grep '"userid" *: *"pxekvm@pve"' >/dev/null || pveum user add pxekvm@pve --comment "PXE-KVM Server"
   pveum acl modify /vms --users pxekvm@pve --roles PXEKVM
   TOKEN=vm$ID
   pveum user token remove pxekvm@pve "$TOKEN" >/dev/null 2>&1 || true
@@ -240,7 +243,7 @@ pve_access() { # eigener Benutzer mit wenigen Rechten, Zugang gilt nur für dies
   PVE_SECRET=$(sed -n 's/.*"value" *: *"\([0-9a-f-]*\)".*/\1/p' <<< "$json")
   [ -n "$PVE_SECRET" ] || die "Proxmox hat kein Token geliefert."
   # Die Adresse des Hosts, über die er die VM erreicht, ist auch von dort erreichbar.
-  host=$(ip -4 route get "$ADDR" | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1)
+  host=$(ip -4 route get "$ADDR" | sed -n 's/.* src \([0-9.]*\).*/\1/p' | awk 'NR==1')
   fp=$(openssl s_client -connect 127.0.0.1:8006 </dev/null 2>/dev/null | openssl x509 -outform DER | sha256sum | cut -d' ' -f1)
   printf 'PVE_URL=https://%s:8006\nPVE_TOKEN_ID=pxekvm@pve!%s\nPVE_SECRET=%s\nPVE_FINGERPRINT=%s\n' "$host" "$TOKEN" "$PVE_SECRET" "$fp"
 }
@@ -261,7 +264,7 @@ configure() {
   vm 'sudo systemctl restart pxekvm-server'
   local i
   for i in $(seq 1 20); do
-    curl -fsk "https://$ADDR/api/state" 2>/dev/null | grep -q '"setup":false' && break
+    curl -fsk "https://$ADDR/api/state" 2>/dev/null | grep '"setup":false' >/dev/null && break
     [ "$i" -lt 20 ] || die "Der Server antwortet nicht auf https://$ADDR/"
     sleep 1
   done
@@ -276,12 +279,12 @@ finish() { vm "sed -i '/pxekvm-setup\$/d' ~/.ssh/authorized_keys"; }
 update() {
   ID=$UPDATE
   [[ $ID =~ ^[0-9]+$ ]] || die "VM-ID ungültig: $ID"
-  qm status "$ID" 2>/dev/null | grep -q running || die "VM $ID läuft nicht."
-  qm guest exec "$ID" -- test -x /usr/local/bin/pxekvm-server 2>/dev/null | grep -q '"exitcode" *: *0' || die "In VM $ID läuft kein PXE-KVM, oder der Gast-Agent antwortet nicht."
+  qm status "$ID" 2>/dev/null | grep running >/dev/null || die "VM $ID läuft nicht."
+  qm guest exec "$ID" -- test -x /usr/local/bin/pxekvm-server 2>/dev/null | grep '"exitcode" *: *0' >/dev/null || die "In VM $ID läuft kein PXE-KVM, oder der Gast-Agent antwortet nicht."
   say "PXE-KVM in VM $ID wird auf $(cat "$PKG/VERSION") aktualisiert"
   ssh_setup
   qm guest exec "$ID" -- sh -c "echo '$(cat "$WORK/key.pub")' >> /home/admin/.ssh/authorized_keys" >/dev/null
-  ADDR=$(qm guest cmd "$ID" network-get-interfaces | grep -oE '"ip-address" *: *"[0-9.]+"' | grep -oE '[0-9.]+' | grep -v '^127\.' | head -1)
+  ADDR=$(qm guest cmd "$ID" network-get-interfaces | grep -oE '"ip-address" *: *"[0-9.]+"' | grep -oE '[0-9.]+' | grep -v '^127\.' | awk 'NR==1')
   [ -n "$ADDR" ] || die "Die Adresse der VM ließ sich nicht ermitteln."
   if ! vm true; then die "Die VM ist unter $ADDR nicht per SSH erreichbar."; fi
   say "Installation"

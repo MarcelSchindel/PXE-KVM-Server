@@ -14,11 +14,11 @@ Eine Datei erledigt alles: VM anlegen, Debian und PXE-KVM installieren, Konto an
 
 1. `pxekvm-setup-vX.Y.Z.sh` aus den [Releases](../../releases) laden und auf den Proxmox-Host kopieren:
    ```
-   scp pxekvm-setup-v0.2.0.sh root@PROXMOX:
+   scp pxekvm-setup-v0.2.1.sh root@PROXMOX:
    ```
 2. Auf dem Proxmox-Host als root starten und die Fragen beantworten, Enter übernimmt den Vorschlag:
    ```
-   bash pxekvm-setup-v0.2.0.sh
+   bash pxekvm-setup-v0.2.1.sh
    ```
 
 Eine feste IP-Adresse ist besser als DHCP, weil sich KVM-Boxen die Adresse merken. Ohne Fragen läuft es mit `--yes`, alle Optionen zeigt `--help`.
