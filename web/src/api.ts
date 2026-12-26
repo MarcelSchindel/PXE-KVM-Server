@@ -13,9 +13,10 @@ export type Machine = {
   profile: Profile; notes: string; demo: boolean; lastSeen: number; agent: AgentStatus | null; job: Job | null
 }
 export type Image = {
-  id: number; name: string; kind: 'debian' | 'ubuntu' | 'kickstart' | 'windows' | 'live' | 'linux' | 'iso'; status: 'loading' | 'preparing' | 'ready' | 'error'
+  id: number; name: string; kind: 'debian' | 'ubuntu' | 'kickstart' | 'cachyos' | 'windows' | 'live' | 'linux' | 'iso'; status: 'loading' | 'preparing' | 'ready' | 'error'
   error: string; size: number; sha256: string; spec: { disk?: string; url?: string; key?: string; editions?: { index: number; name: string; core?: boolean }[] }; created: number; progress: number; netboot: boolean
 }
+export type Found = { mac: string; ip: string; vendor: string; product: string; platform: string; seen: number; waiting: boolean }
 export type CatalogEntry = { key: string; name: string; kind: string; group: 'auto' | 'live' | 'windows'; note?: string; page?: string; langs?: boolean }
 export type ImageList = { images: Image[]; catalog: CatalogEntry[]; free: number }
 

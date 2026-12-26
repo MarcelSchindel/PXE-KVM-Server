@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"text/template"
+	"time"
 )
 
 // bootHandler bedient Port 80. Hier gibt es nur Boot-Dateien, alles andere
@@ -58,6 +59,52 @@ iseq ${platform} efi && exit 1 ||
 exit 0
 `
 
+const again = `/boot.ipxe?mac=${netX/mac:hexhyp}&vendor=${manufacturer:uristring}&product=${product:uristring}&platform=${platform}-${buildarch}&wait=1`
+
+// askBoot startet ohne Tastendruck von der Festplatte. Mit W wartet der Rechner auf
+// die Freigabe im Browser und braucht dann keinen zweiten Neustart.
+// Kennt ein altes iPXE den Befehl prompt nicht, geht es normal weiter.
+const askBoot = `#!ipxe
+echo
+echo PXE-KVM: %s
+prompt --key w --timeout 5000 Taste W: auf die Freigabe warten. Sonst Start von der Festplatte ... || goto local
+chain --replace %s` + again + ` ||
+:local
+echo
+iseq ${platform} efi && exit 1 ||
+exit 0
+`
+
+const waitBoot = `#!ipxe
+echo
+echo PXE-KVM: %s
+prompt --key 0x1b --timeout 4000 Wartet auf die Freigabe im Browser. Esc: Start von der Festplatte ... && goto local ||
+chain --replace %s` + again + ` ||
+:local
+echo
+iseq ${platform} efi && exit 1 ||
+exit 0
+`
+
+const waitFor = 15 * time.Second // so lange gilt ein Rechner nach seiner letzten Nachfrage als wartend
+
+func (s *Server) isWaiting(mac string) bool {
+	t, ok := s.waiting.Load(mac)
+	return ok && time.Since(t.(time.Time)) < waitFor
+}
+
+// noJob antwortet einem Rechner, für den es (noch) nichts zu installieren gibt.
+func (s *Server) noJob(w http.ResponseWriter, r *http.Request, mac, text string) {
+	if r.URL.Query().Get("wait") == "" {
+		s.waiting.Delete(mac)
+		fmt.Fprintf(w, askBoot, text, s.bootBase())
+		return
+	}
+	s.waiting.Store(mac, time.Now())
+	time.AfterFunc(waitFor+time.Second, func() { s.events.publish("discovered") }) // Anzeige beenden, wenn er nicht mehr fragt
+	fmt.Fprintf(w, waitBoot, text, s.bootBase())
+}
+
 func clip(s string) string {
 	s = strings.Map(func(r rune) rune {
 		if r < 32 || r == 127 {
@@ -88,14 +135,14 @@ func (s *Server) bootScript(w http.ResponseWriter, r *http.Request) {
 			mac, ip, clip(q.Get("vendor")), clip(q.Get("product")), clip(q.Get("platform")), now())
 		s.db.Exec(`DELETE FROM discovered WHERE mac NOT IN (SELECT mac FROM discovered ORDER BY seen DESC LIMIT 200)`)
 		s.events.publish("discovered")
-		fmt.Fprintf(w, localBoot, "Rechner "+mac+" ist noch nicht angelegt")
+		s.noJob(w, r, mac, "Rechner "+mac+" ist noch nicht angelegt")
 		return
 	}
 	s.db.Exec(`UPDATE machines SET ip=?,last_seen=? WHERE id=?`, ip, now(), m.ID)
 	s.events.publish("machines")
 	j := s.activeJob(m.ID)
 	if j == nil {
-		fmt.Fprintf(w, localBoot, m.Name+", kein Auftrag")
+		s.noJob(w, r, mac, m.Name+", kein Auftrag")
 		return
 	}
 	if j.Status == "installing" {
@@ -136,7 +183,7 @@ func (s *Server) bootScript(w http.ResponseWriter, r *http.Request) {
 	if !s.setJob(j, "booting", "Netzwerk-Boot erkannt ("+ip+"), Installer wird geladen") {
 		s.jobEvent(j.ID, "Erneuter Netzwerk-Boot")
 	}
-	if img.Kind == "live" {
+	if img.Kind == "live" || img.Kind == "cachyos" && j.params.Env == "live" {
 		s.setJob(j, "installing", "Live-System gestartet. Bitte auf der Konsole installieren und danach als fertig markieren")
 	}
 	if img.Kind == "linux" && img.Spec.Answer == "" {
@@ -160,7 +207,11 @@ func (s *Server) bootFile(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, "ok\n")
 		return
 	case "failed":
-		s.setJob(j, "failed", "Der Installer meldet einen Fehler")
+		reason := failReasons[r.URL.Query().Get("grund")]
+		if reason == "" {
+			reason = "Der Installer meldet einen Fehler"
+		}
+		s.setJob(j, "failed", reason)
 		io.WriteString(w, "ok\n")
 		return
 	}
@@ -191,7 +242,7 @@ func (s *Server) bootFile(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Vorlage fehlerhaft", 500)
 		return
 	}
-	if file == "preseed.cfg" || file == "user-data" || file == "install.bat" || file == "ks.cfg" || file == "answer" {
+	if file == "preseed.cfg" || file == "user-data" || file == "install.bat" || file == "ks.cfg" || file == "cachyos.sh" || file == "answer" {
 		s.setJob(j, "installing", "Installer läuft")
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")

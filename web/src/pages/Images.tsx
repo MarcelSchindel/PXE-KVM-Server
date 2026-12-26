@@ -2,7 +2,7 @@ import { type FormEvent, useRef, useState } from 'react'
 import { api, attempt, type CatalogEntry, fmtSize, type Image, type ImageList, msg, toast, useLive } from '../api'
 import { Confirm, Dialog } from '../ui'
 
-const kinds: Record<Image['kind'], string> = { debian: 'Debian, Installation per Netzwerk', ubuntu: 'Ubuntu, Installation per Netzwerk', kickstart: 'Installation per Netzwerk', live: 'Live-System, Installation auf der Konsole', windows: 'Windows, Installation per Netzwerk', linux: 'Eigenes Linux, Netzwerk-Boot', iso: 'ISO, nur als virtuelles Laufwerk' }
+const kinds: Record<Image['kind'], string> = { debian: 'Debian, Installation per Netzwerk', ubuntu: 'Ubuntu, Installation per Netzwerk', kickstart: 'Installation per Netzwerk', cachyos: 'CachyOS, Installation per Netzwerk', live: 'Live-System, Installation auf der Konsole', windows: 'Windows, Installation per Netzwerk', linux: 'Eigenes Linux, Netzwerk-Boot', iso: 'ISO, nur als virtuelles Laufwerk' }
 
 export function Images({ admin }: { admin: boolean }) {
   const { data, error } = useLive<ImageList>('/images', ['images'])

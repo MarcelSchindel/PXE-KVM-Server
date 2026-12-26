@@ -50,6 +50,7 @@ var catalog = []catalogEntry{
 	{Key: "centos-stream-10", Name: "CentOS Stream 10", Kind: "kickstart", Group: "auto", load: loadEL, base: "https://mirror.stream.centos.org/10-stream", Note: "braucht mindestens 4 GB RAM und eine CPU ab etwa 2013"},
 	{Key: "kali", Name: "Kali Linux", Kind: "debian", Group: "auto", load: loadKali, base: "https://http.kali.org/kali/dists/kali-rolling/main/installer-amd64/current/images", Note: "mit den Standardwerkzeugen, Festplatte ab 30 GB, Secure Boot muss aus sein"},
 
+	{Key: "cachyos", Name: "CachyOS", Kind: "cachyos", Group: "auto", load: loadCachy, base: "https://mirror.cachyos.org/ISO/desktop", Note: "mit KDE oder Hyprland, braucht mindestens 8 GB RAM, Secure Boot muss aus sein"},
 	{Key: "mint", Name: "Linux Mint Cinnamon", Kind: "live", Group: "live", load: loadMint, base: "https://mirrors.kernel.org/linuxmint/stable", Note: "neueste Version, braucht mindestens 6 GB RAM"},
 	{Key: "arch", Name: "Arch Linux", Kind: "live", Group: "live", load: loadArch, base: "https://geo.mirror.pkgbuild.com/iso/latest", Note: "Secure Boot muss aus sein, braucht mindestens 4 GB RAM"},
 
@@ -191,6 +192,26 @@ func loadMint(s *Server, ctx context.Context, i *Image, c catalogEntry, _ string
 		if _, err = fetchText(ctx, c.base+"/"+v+"/sha256sum.txt"); err == nil {
 			s.renameImage(i, "Linux Mint "+v+" Cinnamon")
 			return s.loadISO(ctx, i, c.base+"/"+v, "sha256sum.txt", `^linuxmint-[\d.]+-cinnamon-64bit\.iso$`)
+		}
+	}
+	return err
+}
+
+func loadCachy(s *Server, ctx context.Context, i *Image, c catalogEntry, _ string) error {
+	html, err := fetchText(ctx, c.base+"/")
+	if err != nil {
+		return err
+	}
+	vs := versions(html)
+	if len(vs) == 0 {
+		return errors.New("keine Version von CachyOS gefunden")
+	}
+	i.Spec.DropISO = true
+	for _, v := range vs[:min(3, len(vs))] {
+		iso := "cachyos-desktop-linux-" + v + ".iso"
+		if _, err = fetchText(ctx, c.base+"/"+v+"/"+iso+".sha256"); err == nil {
+			s.renameImage(i, "CachyOS "+v)
+			return s.loadISO(ctx, i, c.base+"/"+v, iso+".sha256", "^"+regexp.QuoteMeta(iso)+"$")
 		}
 	}
 	return err

@@ -159,11 +159,13 @@ func (s *Server) machineRoutes(m *http.ServeMux) {
 			Product  string `json:"product"`
 			Platform string `json:"platform"`
 			Seen     int64  `json:"seen"`
+			Waiting  bool   `json:"waiting"` // steht an und wartet auf die Freigabe
 		}
 		out := []d{}
 		for rows.Next() {
 			var x d
 			rows.Scan(&x.MAC, &x.IP, &x.Vendor, &x.Product, &x.Platform, &x.Seen)
+			x.Waiting = s.isWaiting(x.MAC)
 			out = append(out, x)
 		}
 		return out, nil

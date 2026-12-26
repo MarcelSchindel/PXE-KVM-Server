@@ -55,6 +55,16 @@ echo Laden fehlgeschlagen, Neustart in 10 Sekunden
 sleep 10
 reboot
 `,
+	"cachyos": `#!ipxe
+echo PXE-KVM: {{.Name}}, CachyOS wird geladen
+kernel {{.Files}}/vmlinuz initrd=initrd archisobasedir=arch archiso_http_srv={{.Files}}/iso/ ip=dhcp net.ifnames=0 BOOTIF=01-${netX/mac:hexhyp} cms_verify=n cow_spacesize=10G module_blacklist=pcspkr{{if ne .P.Env "live"}} systemd.run_success_action=none systemd.run_failure_action=none "systemd.run=/usr/bin/bash -c 'systemctl start NetworkManager; until curl -fsS {{.Boot}}/cachyos.sh -o /run/pxekvm.sh; do sleep 2; done; exec bash /run/pxekvm.sh'"{{end}} || goto fail
+initrd --name initrd {{.Files}}/initrd || goto fail
+boot || goto fail
+:fail
+echo Laden fehlgeschlagen, Neustart in 10 Sekunden
+sleep 10
+reboot
+`,
 	"windows": `#!ipxe
 echo PXE-KVM: {{.Name}}, Windows wird geladen
 kernel {{.Server}}/ipxe/wimboot || goto fail
@@ -108,10 +118,12 @@ d-i clock-setup/utc boolean true
 d-i time/zone string Europe/Berlin
 d-i clock-setup/ntp boolean true
 
-{{if .P.Disk}}d-i partman-auto/disk string {{.P.Disk}}
+{{if .P.Keep}}d-i partman/early_command string wget -q -O /tmp/platz.sh {{.Boot}}/platz.sh && sh /tmp/platz.sh || sleep 999999
+d-i partman-auto/init_automatically_partition select biggest_free
+{{else}}{{if .P.Disk}}d-i partman-auto/disk string {{.P.Disk}}
 d-i grub-installer/bootdev string {{.P.Disk}}
 {{else}}d-i partman/early_command string D="$(list-devices disk | head -n1)"; debconf-set partman-auto/disk "$D"; debconf-set grub-installer/bootdev "$D"
-{{end}}d-i partman-auto/method string regular
+{{end}}{{end}}d-i partman-auto/method string regular
 d-i partman-lvm/device_remove_lvm boolean true
 d-i partman-md/device_remove_md boolean true
 d-i partman-auto/choose_recipe select atomic
@@ -123,17 +135,17 @@ d-i partman-efi/non_efi_system boolean true
 
 d-i apt-setup/cdrom/set-first boolean false
 {{if eq .Spec.Distro "kali"}}tasksel tasksel/first multiselect standard
-d-i pkgsel/include string sudo curl openssh-server network-manager kali-linux-default{{if .P.Desktop}} kali-desktop-xfce{{end}}
+d-i pkgsel/include string sudo curl{{if .P.Keep}} os-prober{{end}} openssh-server network-manager kali-linux-default{{if .P.Desktop}} kali-desktop-xfce{{end}}
 {{else}}tasksel tasksel/first multiselect standard, ssh-server{{if .P.Desktop}}, desktop, gnome-desktop{{end}}
-d-i pkgsel/include string sudo curl
+d-i pkgsel/include string sudo curl{{if .P.Keep}} os-prober{{end}}
 {{end}}d-i pkgsel/upgrade select full-upgrade
 popularity-contest popularity-contest/participate boolean false
 d-i grub-installer/only_debian boolean true
-d-i grub-installer/with_other_os boolean false
+d-i grub-installer/with_other_os boolean {{if .P.Keep}}true{{else}}false{{end}}
 
-d-i preseed/late_command string {{if .P.SSHKey}}in-target install -d -m 700 -o {{.P.Username}} -g {{.P.Username}} /home/{{.P.Username}}/.ssh; echo '{{.P.SSHKey}}' > /target/home/{{.P.Username}}/.ssh/authorized_keys; in-target chown {{.P.Username}}:{{.P.Username}} /home/{{.P.Username}}/.ssh/authorized_keys; in-target chmod 600 /home/{{.P.Username}}/.ssh/authorized_keys; {{end}}in-target usermod -aG sudo {{.P.Username}}; {{if eq .Spec.Distro "kali"}}in-target systemctl enable ssh NetworkManager; echo {{.P.Hostname}} > /target/etc/hostname; sed -i 's/^127\.0\.1\.1.*/127.0.1.1 {{.P.Hostname}}/' /target/etc/hosts; {{end}}wget -q -O /dev/null {{.Boot}}/done || true
+d-i preseed/late_command string {{if .P.SSHKey}}in-target install -d -m 700 -o {{.P.Username}} -g {{.P.Username}} /home/{{.P.Username}}/.ssh; echo '{{.P.SSHKey}}' > /target/home/{{.P.Username}}/.ssh/authorized_keys; in-target chown {{.P.Username}}:{{.P.Username}} /home/{{.P.Username}}/.ssh/authorized_keys; in-target chmod 600 /home/{{.P.Username}}/.ssh/authorized_keys; {{end}}in-target usermod -aG sudo {{.P.Username}}; {{if eq .Spec.Distro "kali"}}in-target systemctl enable ssh NetworkManager; echo {{.P.Hostname}} > /target/etc/hostname; sed -i 's/^127\.0\.1\.1.*/127.0.1.1 {{.P.Hostname}}/' /target/etc/hosts; {{end}}{{if .P.Keep}}echo GRUB_DISABLE_OS_PROBER=false >> /target/etc/default/grub; in-target update-grub; {{end}}wget -q -O /dev/null {{.Boot}}/done || true
 d-i finish-install/reboot_in_progress note
-`},
+`, "platz.sh": keepScript},
 	"ubuntu": {"user-data": `#cloud-config
 autoinstall:
   version: 1
@@ -151,10 +163,16 @@ autoinstall:
     authorized-keys:
       - "{{.P.SSHKey}}"
 {{- end}}
+{{- if .P.Keep}}
+  early-commands:
+    - "curl -fsS {{.Boot}}/platz.sh -o /tmp/platz.sh && bash /tmp/platz.sh"
+{{- end}}
   storage:
     layout:
       name: direct
-{{- if .P.Disk}}
+{{- if .P.Keep}}
+      mode: use_gap
+{{- else if .P.Disk}}
       match: {path: "{{.P.Disk}}"}
 {{- end}}
 {{- if .P.Desktop}}
@@ -162,10 +180,13 @@ autoinstall:
 {{- end}}
   updates: security
   late-commands:
+{{- if .P.Keep}}
+    - "curtin in-target -- sh -c 'apt-get install -y os-prober; echo GRUB_DISABLE_OS_PROBER=false >> /etc/default/grub; update-grub'"
+{{- end}}
     - "wget -q -O /dev/null {{.Boot}}/done || curl -fsS {{.Boot}}/done || true"
   error-commands:
     - "wget -q -O /dev/null {{.Boot}}/failed || curl -fsS {{.Boot}}/failed || true"
-`},
+`, "platz.sh": keepScript},
 	"kickstart": {"ks.cfg": `text
 lang de_DE.UTF-8
 keyboard --vckeymap=de --xlayouts='de'
@@ -185,7 +206,13 @@ reboot
 
 # Nur eine Festplatte verwenden. Ohne diese Angabe würde der Installer alle löschen.
 %pre
-D="{{.P.Disk}}"
+{{if .P.Keep}}` + keepScript + `cat > /tmp/platte.ks <<KS
+ignoredisk --only-use=$D
+clearpart --none
+bootloader --boot-drive=$D
+autopart --type=plain --nohome
+KS
+{{else}}D="{{.P.Disk}}"
 [ -n "$D" ] || D=$(lsblk -dnpo NAME,TYPE,RM,RO | awk '$2=="disk" && $3==0 && $4==0 && $1 !~ /zram|loop/ && !n++ {print $1}')
 D=${D#/dev/}
 cat > /tmp/platte.ks <<KS
@@ -195,7 +222,7 @@ clearpart --all --initlabel --drives=$D
 bootloader --boot-drive=$D
 autopart --type=plain
 KS
-%end
+{{end}}%end
 
 %packages
 {{if .P.Desktop}}{{if eq .Spec.Distro "fedora"}}@^workstation-product-environment{{else}}@^graphical-server-environment{{end}}
@@ -203,10 +230,15 @@ KS
 openssh-server
 sudo
 curl
-%end
+{{if .P.Keep}}os-prober
+{{end}}%end
 
 %post
 {{if .P.Desktop}}systemctl set-default graphical.target
+{{end}}{{if .P.Keep}}sed -i '/^GRUB_DISABLE_OS_PROBER/d' /etc/default/grub
+echo GRUB_DISABLE_OS_PROBER=false >> /etc/default/grub
+grub2-editenv - unset menu_auto_hide
+grub2-mkconfig -o /boot/grub2/grub.cfg
 {{end}}curl -fsS --retry 5 {{.Boot}}/done || true
 %end
 
@@ -214,6 +246,7 @@ curl
 curl -fsS {{.Boot}}/failed || true
 %end
 `},
+	"cachyos": {"cachyos.sh": cachyScript},
 	"windows": {
 		"winpeshl.ini": "[LaunchApps]\r\n\"install.bat\"\r\n",
 		"install.bat": "@echo off\r\nwpeinit\r\necho PXE-KVM: Windows-Installation fuer {{.P.Hostname}}\r\n" +
@@ -239,7 +272,7 @@ curl -fsS {{.Boot}}/failed || true
           <CreatePartitions>
             <CreatePartition wcm:action="add"><Order>1</Order><Type>EFI</Type><Size>300</Size></CreatePartition>
             <CreatePartition wcm:action="add"><Order>2</Order><Type>MSR</Type><Size>16</Size></CreatePartition>
-            <CreatePartition wcm:action="add"><Order>3</Order><Type>Primary</Type><Extend>true</Extend></CreatePartition>
+            <CreatePartition wcm:action="add"><Order>3</Order><Type>Primary</Type>{{if .P.WinGB}}<Size>{{.P.WinMB}}</Size>{{else}}<Extend>true</Extend>{{end}}</CreatePartition>
           </CreatePartitions>
           <ModifyPartitions>
             <ModifyPartition wcm:action="add"><Order>1</Order><PartitionID>1</PartitionID><Format>FAT32</Format><Label>System</Label></ModifyPartition>

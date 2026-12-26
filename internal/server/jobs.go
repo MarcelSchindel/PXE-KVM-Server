@@ -47,6 +47,9 @@ type Params struct {
 	ProductKey string `json:"productKey,omitempty"`
 	Edition    int    `json:"edition"`
 	Desktop    bool   `json:"desktop"`           // grafische Oberfläche mitinstallieren
+	Env        string `json:"env,omitempty"`     // CachyOS: kde, hyprland oder live
+	Keep       bool   `json:"keep,omitempty"`    // vorhandenes System behalten, nur freien Platz nutzen
+	WinGB      int    `json:"winGb,omitempty"`   // Größe der Windows-Partition, 0 = ganze Platte
 	OldBoot    string `json:"oldBoot,omitempty"` // ursprüngliche Boot-Reihenfolge einer Proxmox-VM
 }
 
@@ -124,6 +127,9 @@ var (
 	rePKey = regexp.MustCompile(`^([A-Z0-9]{5}-){4}[A-Z0-9]{5}$`)
 )
 
+// WinMB ist die Größe der Windows-Partition in MB für die Antwortdatei.
+func (p Params) WinMB() int { return p.WinGB * 1024 }
+
 func (p *Params) check(kind string) error {
 	if !reName.MatchString(p.Hostname) || kind == "windows" && len(p.Hostname) > 15 {
 		return bad("Der Hostname ist ungültig (Buchstaben, Ziffern, Bindestrich; unter Windows höchstens 15 Zeichen)")
@@ -147,6 +153,15 @@ func (p *Params) check(kind string) error {
 	}
 	if p.Edition < 1 {
 		p.Edition = 1
+	}
+	if p.Keep && kind != "debian" && kind != "ubuntu" && kind != "kickstart" {
+		return bad("Dieses Image kann ein vorhandenes System nicht automatisch behalten")
+	}
+	if p.WinGB != 0 && (kind != "windows" || p.WinGB < 64 || p.WinGB > 16000) {
+		return bad("Größe für Windows: mindestens 64 GB, leer für die ganze Festplatte")
+	}
+	if kind == "cachyos" && p.Env != "kde" && p.Env != "hyprland" || kind != "cachyos" && p.Env != "" {
+		return bad("Bitte KDE oder Hyprland wählen")
 	}
 	return nil
 }
@@ -186,12 +201,12 @@ func (s *Server) jobRoutes(m *http.ServeMux) {
 			return nil, bad("Für diesen Rechner läuft schon eine Installation")
 		}
 		in.Params.OldBoot = ""
-		if img.Kind == "live" { // Live-Systeme fragen selbst nach allem
-			in.Params = Params{Hostname: x.Name}
+		if img.Kind == "live" || img.Kind == "cachyos" && in.Params.Env == "live" { // Live-Systeme fragen selbst nach allem
+			in.Params = Params{Hostname: x.Name, Env: in.Params.Env}
 		} else if err := in.Params.check(img.Kind); err != nil {
 			return nil, err
 		}
-		if img.Kind != "windows" && img.Kind != "live" {
+		if img.Kind != "windows" && in.Params.Password != "" {
 			in.Params.Hash, in.Params.Password = shadowHash(in.Params.Password), ""
 		}
 		p, _ := json.Marshal(in.Params)
@@ -230,6 +245,10 @@ func (s *Server) startInstall(x *Machine, job int64) {
 	ctx, cancel := context.WithTimeout(s.ctx, 3*time.Minute)
 	defer cancel()
 	ev := func(t string) { s.jobEvent(job, t) }
+	if x.Console != "proxmox" && s.isWaiting(x.MAC) {
+		ev("Der Rechner wartet schon auf die Freigabe, die Installation beginnt gleich")
+		return
+	}
 	switch x.Console {
 	case "agent":
 		st := s.agents.status(x.ID)

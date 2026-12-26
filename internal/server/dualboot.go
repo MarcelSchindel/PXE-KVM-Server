@@ -1,0 +1,92 @@
+package server
+
+// minFree ist der freie Platz in GB, den ein zweites System mindestens braucht.
+const minFree = "20"
+
+// failReasons sind die Gründe, die ein Installer mit /failed?grund=… melden kann.
+var failReasons = map[string]string{
+	"platz":  "Kein zusammenhängender freier Platz ab " + minFree + " GB gefunden. Es wurde nichts verändert. Verkleinere zuerst die Partition des vorhandenen Systems",
+	"platte": "Der größte freie Platz liegt nicht auf der gewählten Festplatte. Es wurde nichts verändert",
+	"leer":   "Im Rechner steckt noch eine Festplatte ohne Partitionen, sie könnte überschrieben werden. Es wurde nichts verändert. Zieh sie ab oder lege darauf eine Partition an",
+	"bios":   "Der Rechner ist nicht per UEFI gestartet. Ein vorhandenes System lässt sich nur unter UEFI behalten. Es wurde nichts verändert",
+	"disk":   "Keine passende Festplatte gefunden. Es wurde nichts verändert",
+}
+
+// keepScript sucht den größten freien Bereich auf Platten, die schon Partitionen haben,
+// und setzt D auf den Namen dieser Platte. Passt etwas nicht, meldet es den Grund und
+// bleibt stehen, damit kein Installer auf eigene Faust weitermacht. Läuft auch in busybox.
+const keepScript = `W="{{.P.Disk}}"
+[ -z "$W" ] || W=$(readlink -f "$W")
+abbruch() { echo "PXE-KVM: Abbruch, $1"; wget -q -O /dev/null "{{.Boot}}/failed?grund=$1" || curl -fsS "{{.Boot}}/failed?grund=$1"; while :; do sleep 60; done; }
+[ -d /sys/firmware/efi ] || abbruch bios
+D=; G=0; L=0
+for b in /sys/block/*; do
+  n=${b##*/}
+  case $n in loop*|ram*|zram*|sr*|fd*|dm-*|md*) continue ;; esac
+  [ "$(cat $b/removable)" = 0 ] || continue
+  t=0; z=$(cat $b/size)
+  for p in $b/$n*; do
+    [ -f $p/start ] || continue
+    t=1; e=$(($(cat $p/start) + $(cat $p/size))); x=$z
+    for q in $b/$n*; do
+      [ -f $q/start ] || continue
+      s=$(cat $q/start)
+      if [ $s -ge $e ] && [ $s -lt $x ]; then x=$s; fi
+    done
+    g=$(((x - e) / 2097152))
+    if [ $g -gt $G ]; then G=$g; D=$n; fi
+  done
+  # Platten ohne Partitionen: Einige Installer würden sie dem freien Platz vorziehen.
+  z=$((z / 2097152)); if [ $t = 0 ] && [ $z -gt $L ]; then L=$z; fi
+done
+[ $G -ge ` + minFree + ` ] || abbruch platz
+[ $L -lt $G ] || abbruch leer
+[ -z "$W" ] || [ "$W" = "/dev/$D" ] || abbruch platte
+`
+
+// cachyScript läuft im Live-System von CachyOS und startet dessen eigenen Installer ohne Rückfragen.
+const cachyScript = `#!/bin/bash
+# von PXE-KVM erzeugt
+exec > >(tee /run/pxekvm.log > /dev/tty1) 2>&1
+melden() { curl -fsS --retry 5 "{{.Boot}}/$1" > /dev/null; }
+scheitern() { melden "failed$1"; echo; echo "Die Installation ist gescheitert. Eine Anmeldung ist mit Alt+F2 möglich."; exit 1; }
+echo; echo "PXE-KVM: CachyOS wird auf {{.P.Hostname}} installiert"
+systemctl start systemd-timesyncd pacman-init 2>/dev/null
+D="{{.P.Disk}}"
+[ -n "$D" ] || D=$(lsblk -dnpo NAME,TYPE,RM,RO | awk '$2=="disk" && $3==0 && $4==0 && $1 !~ /zram|loop/ && !n++ {print $1}')
+[ -b "$D" ] || scheitern '?grund=disk'
+D=$(readlink -f "$D")
+LOADER=grub; [ -d /sys/firmware/efi ] && LOADER=systemd-boot
+# Der Installer braucht ein Klartext-Kennwort. Er bekommt ein zufälliges, danach wird der Hash gesetzt.
+Z=$(head -c 18 /dev/urandom | base64 | tr -d '/+=')
+umask 077
+cat > /run/nachher.sh <<'SH'
+#!/bin/bash
+R=$1
+usermod -R "$R" -p '{{.P.Hash}}' '{{.P.Username}}'
+usermod -R "$R" -p '!' root
+arch-chroot "$R" pacman -S --noconfirm --needed openssh
+arch-chroot "$R" systemctl enable sshd
+arch-chroot "$R" ufw allow 22/tcp
+{{if .P.SSHKey}}H=$(awk -F: '$1=="{{.P.Username}}" {print $6}' "$R/etc/passwd")
+mkdir -p "$R$H/.ssh"; echo '{{.P.SSHKey}}' > "$R$H/.ssh/authorized_keys"
+chmod 700 "$R$H/.ssh"; chmod 600 "$R$H/.ssh/authorized_keys"
+arch-chroot "$R" chown -R '{{.P.Username}}:' "$H/.ssh"
+{{end}}exit 0
+SH
+chmod 700 /run/nachher.sh
+cat > /run/cachyos.json <<JSON
+{
+  "install_type": "simple", "headless_mode": true, "allow_auto_partition": true,
+  "device": "$D", "fs_name": "btrfs", "bootloader": "$LOADER",
+  "hostname": "{{.P.Hostname}}", "locale": "de_DE.UTF-8", "xkbmap": "de", "timezone": "Europe/Berlin",
+  "user_name": "{{.P.Username}}", "user_pass": "$Z", "user_shell": "/usr/bin/fish", "root_pass": "$Z",
+  "desktop": "{{.P.Env}}", "carry_network": false, "post_install": "/run/nachher.sh"
+}
+JSON
+cachyos-installer --config /run/cachyos.json < /dev/tty1 || scheitern ''
+melden done
+echo; echo "Fertig, Neustart ..."
+sleep 3
+systemctl reboot
+`

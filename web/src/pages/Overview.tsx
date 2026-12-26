@@ -1,13 +1,12 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { machineDot, machineState } from '../App'
-import { api, attempt, fmtTime, type Machine, msg, useLive } from '../api'
+import { api, attempt, fmtTime, type Found, type Machine, msg, useLive } from '../api'
 import { Copy, Dialog, Dot, Link, navigate } from '../ui'
-
-type Found = { mac: string; ip: string; vendor: string; product: string; platform: string; seen: number }
+import { InstallDialog } from './Machine'
 
 export function Overview({ machines, admin, error }: { machines: Machine[] | null; admin: boolean; error: string }) {
   const { data: found } = useLive<Found[]>('/discovered', ['discovered', 'machines'])
-  const [add, setAdd] = useState<Partial<Machine> | null>(null)
+  const [add, setAdd] = useState<Partial<Machine> | null>(null), [inst, setInst] = useState<Found | null>(null)
   useEffect(() => {
     const f = () => { if (location.search === '?neu') { setAdd({}); history.replaceState(null, '', '/') } }
     f(); addEventListener('popstate', f)
@@ -30,10 +29,11 @@ export function Overview({ machines, admin, error }: { machines: Machine[] | nul
         <td className="num">{m.mac || 'nicht hinterlegt'}</td><td className="num">{m.lastSeen ? `${fmtTime(m.lastSeen)}, ${m.ip}` : 'noch nie'}</td></tr>)}</tbody></table>}
     {admin && !!machines?.length && !machines.some(m => m.demo) && <p><button className="link" onClick={demo}>Simulierten Rechner zum Ausprobieren anlegen</button></p>}
     {!!found?.length && <section><h2>Im Netzwerk entdeckt</h2>
-      <p>Diese Rechner haben per Netzwerk gestartet, sind aber noch nicht angelegt. Sie starten normal von ihrer Festplatte.</p>
+      <p>Diese Rechner haben per Netzwerk gestartet, sind aber noch nicht angelegt. Ohne Freigabe starten sie normal von ihrer Festplatte. Mit der Taste W wartet ein Rechner beim Netzwerk-Start auf deine Freigabe.</p>
       <table className="list"><thead><tr><th>MAC-Adresse</th><th>Gerät</th><th>Adresse</th><th>Gesehen</th><th /></tr></thead>
-        <tbody>{found.map(f => <tr key={f.mac}><td className="num">{f.mac}</td><td>{[f.vendor, f.product].filter(Boolean).join(' ') || 'unbekannt'}</td><td className="num">{f.ip}</td><td className="num">{fmtTime(f.seen)}</td>
-          <td>{admin && <button onClick={() => setAdd({ mac: f.mac })}>Anlegen</button>}</td></tr>)}</tbody></table></section>}
+        <tbody>{found.map(f => <tr key={f.mac}><td className="num">{f.mac}</td><td>{[f.vendor, f.product].filter(Boolean).join(' ') || 'unbekannt'}</td><td className="num">{f.ip}</td><td className="num">{f.waiting ? <strong className="wait">wartet auf Freigabe</strong> : fmtTime(f.seen)}</td>
+          <td>{admin && <div className="row"><button className={f.waiting ? 'primary' : ''} onClick={() => setInst(f)}>Installieren</button><button onClick={() => setAdd({ mac: f.mac })}>Anlegen</button></div>}</td></tr>)}</tbody></table></section>}
+    {inst && <InstallDialog found={inst} close={() => setInst(null)} />}
     {add && <AddMachine init={add} close={() => setAdd(null)} />}
   </div>
 }

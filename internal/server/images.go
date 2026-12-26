@@ -43,7 +43,7 @@ type Spec struct {
 type Image struct {
 	ID       int64   `json:"id"`
 	Name     string  `json:"name"`
-	Kind     string  `json:"kind"`   // debian, ubuntu, kickstart, windows, live, linux, iso
+	Kind     string  `json:"kind"`   // debian, ubuntu, kickstart, cachyos, windows, live, linux, iso
 	Status   string  `json:"status"` // loading, preparing, ready, error
 	Error    string  `json:"error"`
 	Size     int64   `json:"size"`
@@ -343,16 +343,14 @@ func (s *Server) prepareISO(ctx context.Context, i *Image) error {
 			}
 			i.Spec.Disk = ""
 		}
-	case has("arch/boot/x86_64/vmlinuz-linux") && has("arch/x86_64/airootfs"):
-		to := filepath.Join(dir, "iso")
-		if err := extract(to, "arch/boot/x86_64", "arch/x86_64"); err != nil {
+	case has("arch/boot/x86_64/vmlinuz-linux-cachyos-lts") && has("arch/x86_64/airootfs"):
+		if err := archFiles(dir, extract, "vmlinuz-linux-cachyos-lts", "initramfs-linux-cachyos-lts.img"); err != nil {
 			return err
 		}
-		exec.Command("chmod", "-R", "u=rwX,go=rX", to).Run()
-		for src, dst := range map[string]string{"vmlinuz-linux": "vmlinuz", "initramfs-linux.img": "initrd"} {
-			if err := os.Rename(filepath.Join(to, "arch/boot/x86_64", src), filepath.Join(dir, dst)); err != nil {
-				return err
-			}
+		i.Kind, i.Spec.Distro = "cachyos", "arch"
+	case has("arch/boot/x86_64/vmlinuz-linux") && has("arch/x86_64/airootfs"):
+		if err := archFiles(dir, extract, "vmlinuz-linux", "initramfs-linux.img"); err != nil {
+			return err
 		}
 		i.Kind, i.Spec.Distro = "live", "arch"
 	case has("casper/vmlinuz") && has("casper/initrd"):
@@ -538,4 +536,19 @@ func (s *Server) imageRoutes(m *http.ServeMux) {
 		s.events.publish("images")
 		return nil, os.RemoveAll(s.imageDir(i.ID))
 	}))
+}
+
+// archFiles holt Kernel, Initrd und Live-System aus einem ISO nach Art von Arch Linux.
+func archFiles(dir string, extract func(string, ...string) error, kernel, initrd string) error {
+	to := filepath.Join(dir, "iso")
+	if err := extract(to, "arch/boot/x86_64", "arch/x86_64"); err != nil {
+		return err
+	}
+	exec.Command("chmod", "-R", "u=rwX,go=rX", to).Run()
+	for src, dst := range map[string]string{kernel: "vmlinuz", initrd: "initrd"} {
+		if err := os.Rename(filepath.Join(to, "arch/boot/x86_64", src), filepath.Join(dir, dst)); err != nil {
+			return err
+		}
+	}
+	return nil
 }

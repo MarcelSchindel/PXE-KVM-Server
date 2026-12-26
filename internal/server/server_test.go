@@ -200,6 +200,32 @@ func TestBoot(t *testing.T) {
 	if s := e.get("/boot.ipxe?mac=52-54-00-00-00-09&product=NUC"); !strings.Contains(s, "efi && exit 1 ||\nexit 0") || strings.Contains(s, "kernel") {
 		t.Fatal("unbekannter Rechner:", s)
 	}
+	// Ein wartender Rechner erscheint als solcher und bekommt nach der Freigabe sofort den Installer.
+	seen := func() string {
+		r, _ := http.NewRequest("GET", e.web.URL+"/api/discovered", nil)
+		r.Header.Set("Cookie", cookieName+"="+e.ck)
+		x, err := e.c.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer x.Body.Close()
+		b, _ := io.ReadAll(x.Body)
+		return string(b)
+	}
+	if s := seen(); !strings.Contains(s, `"waiting":false`) {
+		t.Fatal(s)
+	}
+	if s := e.get("/boot.ipxe?mac=52-54-00-00-00-09&wait=1"); !strings.Contains(s, "&wait=1") || !strings.Contains(s, "prompt --key 0x1b") {
+		t.Fatal(s)
+	}
+	if s := seen(); !strings.Contains(s, `"waiting":true`) {
+		t.Fatal(s)
+	}
+	wid := e.ok("POST", "/api/machines", map[string]any{"name": "wartend", "console": "none", "mac": "52:54:00:00:00:09"})["id"]
+	e.ok("POST", fmt.Sprintf("/api/machines/%v/install", wid), map[string]any{"imageId": e.image("debian"), "confirm": "wartend", "start": true, "params": map[string]any{"hostname": "w1", "username": "marcel", "password": "geheim-123"}})
+	if s := e.get("/boot.ipxe?mac=52-54-00-00-00-09&wait=1"); !strings.Contains(s, "kernel http") {
+		t.Fatal(s)
+	}
 	params := map[string]any{"hostname": "pc1", "username": "marcel", "password": `ge"heim<&>1`, "sshKey": ""}
 	for _, kind := range []string{"debian", "ubuntu", "windows"} {
 		img := e.image(kind)

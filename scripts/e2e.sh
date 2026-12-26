@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Echter Durchlauf auf einem Testrechner mit KVM (nicht auf einem produktiven System):
 # installiert das gebaute Paket, lädt eine Vorlage und installiert damit eine VM per PXE.
-#   sudo bash scripts/e2e.sh almalinux-9 [bios|uefi|ohnesb] [de|en] [desktop]
+#   sudo bash scripts/e2e.sh almalinux-9 [bios|uefi|ohnesb] [de|en] [desktop|neben|voll|kde|hyprland]
+# neben = Dual-Boot in den freien Platz, voll = Dual-Boot ohne freien Platz, muss ohne Änderung abbrechen
 # shellcheck disable=SC2054,SC2015
 set -euo pipefail
-KEY=$1 FW=${2:-bios} LANG_=${3:-de} DESK=${4:-}
+KEY=$1 FW=${2:-bios} LANG_=${3:-de} ART=${4:-} DESK='' ENV='' KEEP=false
+case $ART in desktop) DESK=1 ;; kde|hyprland) DESK=1 ENV=$ART ;; neben|voll) KEEP=true ;; esac
 PKG=$(realpath dist/pxekvm)
 W=/tmp/e2e; rm -rf $W; mkdir -p $W/shots; cd $W
 PW='Test-Passwort-1'
@@ -35,12 +37,23 @@ ED=$(jq -r '[.spec.editions[]? | select(.core|not)][0].index // 1' <<< "$I")
 MAC=52:54:00:12:34:56
 ID=$(api POST /machines "{\"name\":\"pc1\",\"mac\":\"$MAC\",\"console\":\"none\"}" | jq .id)
 ssh-keygen -q -t ed25519 -N '' -f $W/key
-P=$(jq -n --arg k "$(cat $W/key.pub)" --argjson e "$ED" --argjson d "$([ -n "$DESK" ] && echo true || echo false)" \
-  '{hostname:"pc1",username:"marcel",password:"Geheim-1234",sshKey:$k,disk:"",productKey:"",edition:$e,desktop:$d}')
+P=$(jq -n --arg k "$(cat $W/key.pub)" --argjson e "$ED" --argjson d "$([ -n "$DESK" ] && echo true || echo false)" --arg v "$ENV" --argjson b "$KEEP" \
+  '{hostname:"pc1",username:"marcel",password:"Geheim-1234",sshKey:$k,disk:"",productKey:"",edition:$e,desktop:$d,env:$v,keep:$b}')
 api POST "/machines/$ID/install" "$(jq -n --argjson i "$IMG" --argjson p "$P" '{imageId:$i,start:false,confirm:"pc1",params:$p}')"
 
 # Zweite Festplatte: Sie muss die Installation unverändert überstehen.
-qemu-img create -q -f qcow2 disk.qcow2 40G
+qemu-img create -q -f raw disk.img 40G
+if $KEEP; then # Platte wie nach einer Windows-Installation: ESP mit Windows-Bootmanager, MSR, Datenpartition
+  printf 'label: gpt\nsize=300M,type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B\nsize=16M,type=E3C9E316-0B5C-4DB8-817D-F92DF00215AE\n%stype=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7\n' "$([ "$ART" = voll ] || echo size=9G,)" | sfdisk -q disk.img
+  L=$(losetup -Pf --show disk.img); udevadm settle
+  mkfs.vfat -F32 "${L}p1" >/dev/null; mkdir -p esp; mount "${L}p1" esp
+  mkdir -p esp/EFI/Microsoft/Boot; echo Bootmanager > esp/EFI/Microsoft/Boot/bootmgfw.efi; echo BCD > esp/EFI/Microsoft/Boot/BCD; umount esp
+  mkfs.ntfs -Q "${L}p3" >/dev/null 2>&1 || true
+  head -c 1M /dev/urandom | dd of="${L}p3" bs=1M seek=5000 conv=notrunc status=none
+  sync; ALT=$(sha256sum < "${L}p3"); losetup -d "$L"
+  sfdisk -d disk.img | grep 'start=' | head -3 > tabelle.alt
+  [ "$ART" != voll ] || GANZ=$(sha256sum < disk.img)
+fi
 head -c 64M /dev/zero | tr '\0' 'X' > zweite.img; SUM=$(sha256sum < zweite.img)
 Q=(-enable-kvm -cpu host -smp 4 -m "${MEM:-6144}" -display none -vga std -monitor "unix:$W/mon,server,nowait" -serial "file:$W/serial.log" -device qemu-xhci -device usb-tablet)
 NET="user,id=n,hostfwd=tcp:127.0.0.1:2222-:22"
@@ -57,9 +70,9 @@ else
   Q+=(-chardev "socket,id=tpm,path=$W/tpm/sock" -tpmdev emulator,id=t,chardev=tpm -device tpm-crb,tpmdev=t)
 fi
 if [ "$KIND" = windows ]; then
-  Q+=(-drive file=disk.qcow2,if=none,id=d,discard=unmap -device ide-hd,drive=d,bus=ide.0,bootindex=2 -device "e1000e,netdev=n,mac=$MAC,bootindex=1")
+  Q+=(-drive file=disk.img,format=raw,if=none,id=d,discard=unmap -device ide-hd,drive=d,bus=ide.0,bootindex=2 -device "e1000e,netdev=n,mac=$MAC,bootindex=1")
 else
-  Q+=(-device virtio-scsi-pci -drive file=disk.qcow2,if=none,id=d,discard=unmap -device scsi-hd,drive=d,bootindex=2
+  Q+=(-device virtio-scsi-pci -drive file=disk.img,format=raw,if=none,id=d,discard=unmap -device scsi-hd,drive=d,bootindex=2
     -drive file=zweite.img,if=none,id=z,format=raw -device scsi-hd,drive=z -device "virtio-net-pci,netdev=n,mac=$MAC,bootindex=1")
 fi
 qemu-system-x86_64 "${Q[@]}" -netdev "$NET" &
@@ -94,7 +107,13 @@ while :; do
   if [ "$KIND" = windows ] && [ -n "$B" ] && lesen "$B" | grep -q 'Setup wurde beendet'; then lesen "$B"; log "Das Windows-Setup ist gescheitert"; exit 1; fi
   case $S in
     done) break ;;
-    failed|cancelled) jq . <<< "$J"; exit 1 ;;
+    failed|cancelled)
+      if [ "$ART" = voll ] && grep -q 'nichts verändert' <<< "$J"; then
+        jq -r '.events[].text' <<< "$J"; sleep 60; kill $VM; wait $VM 2>/dev/null || true
+        [ "$(sha256sum < disk.img)" = "$GANZ" ] || { log "Die Platte wurde trotzdem verändert"; exit 1; }
+        log "Abbruch wie erwartet, Platte unverändert"; exit 0
+      fi
+      jq . <<< "$J"; exit 1 ;;
   esac
   kill -0 $VM 2>/dev/null || { log "Die VM ist beendet"; exit 1; }
   if [ $SECONDS -gt $END ]; then
@@ -109,7 +128,7 @@ jq -r '.events[].text' <<< "$J"
 log "Warte auf den Start von der Festplatte"
 for i in $(seq 1 36); do
   if OUT=$(ssh -i key -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 -o BatchMode=yes -o LogLevel=ERROR marcel@127.0.0.1 \
-    'hostname; . /etc/os-release; echo "$PRETTY_NAME"; echo Geheim-1234 | sudo -S -p "" id -un; systemctl get-default; findmnt -no SOURCE /'); then break; fi
+    'hostname; . /etc/os-release; echo "$PRETTY_NAME"; echo Geheim-1234 | sudo -S -p "" id -un; systemctl get-default; findmnt -no SOURCE /; ls /usr/share/wayland-sessions 2>/dev/null; echo Geheim-1234 | sudo -S -p "" sh -c "grep -hi windows /boot/grub/grub.cfg /boot/grub2/grub.cfg" 2>/dev/null; systemctl is-active display-manager; true'); then break; fi
   [ "$i" -lt 36 ] || { shot zuletzt; log "Das installierte System ist nicht per SSH erreichbar"; exit 1; }
   sleep 10
 done
@@ -119,4 +138,13 @@ grep -qx pc1 <<< "$OUT" && grep -qx root <<< "$OUT" || { log "Hostname oder sudo
 [ -z "$DESK" ] || grep -qx graphical.target <<< "$OUT"
 kill $VM; wait $VM 2>/dev/null || true
 [ "$(sha256sum < zweite.img)" = "$SUM" ] || { log "Die zweite Festplatte wurde verändert"; exit 1; }
+if $KEEP; then
+  grep -qi windows <<< "$OUT" || { log "Windows fehlt im Startmenü"; exit 1; }
+  sfdisk -d disk.img; sfdisk -d disk.img | grep 'start=' | head -3 | diff tabelle.alt - || { log "Alte Partitionen wurden verändert"; exit 1; }
+  L=$(losetup -Prf --show disk.img); udevadm settle; mount -o ro "${L}p1" esp
+  [ "$(sha256sum < "${L}p3")" = "$ALT" ] || { log "Die Datenpartition wurde verändert"; exit 1; }
+  find esp -type f; grep -q BCD esp/EFI/Microsoft/Boot/BCD || { log "Der Windows-Bootmanager fehlt"; exit 1; }
+  umount esp; losetup -d "$L"
+fi
+[ -z "$ENV" ] || grep -qi "${ENV/kde/plasma}" <<< "$OUT" || { log "Oberfläche $ENV fehlt"; exit 1; }
 log "Alles in Ordnung"

@@ -56,6 +56,7 @@ type Server struct {
 	agents    *hub
 	events    *events
 	pxe       *pxe
+	waiting   sync.Map // MAC → Zeitpunkt der letzten Nachfrage eines wartenden Rechners
 	vnc       sync.Map // einmalige Tickets für Proxmox-Konsolen
 	ctx       context.Context
 	demoStop  context.CancelFunc
