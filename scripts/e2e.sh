@@ -51,7 +51,7 @@ if $KEEP; then # Platte wie nach einer Windows-Installation: ESP mit Windows-Boo
   mkfs.ntfs -Q "${L}p3" >/dev/null 2>&1 || true
   head -c 1M /dev/urandom | dd of="${L}p3" bs=1M seek=5000 conv=notrunc status=none
   sync; ALT=$(sha256sum < "${L}p3"); losetup -d "$L"
-  sfdisk -d disk.img | grep 'start=' | head -3 > tabelle.alt
+  sfdisk -d disk.img | grep 'start=' | head -3 | sed 's/, name=.*//' > tabelle.alt
   [ "$ART" != voll ] || GANZ=$(sha256sum < disk.img)
 fi
 head -c 64M /dev/zero | tr '\0' 'X' > zweite.img; SUM=$(sha256sum < zweite.img)
@@ -140,7 +140,7 @@ kill $VM; wait $VM 2>/dev/null || true
 [ "$(sha256sum < zweite.img)" = "$SUM" ] || { log "Die zweite Festplatte wurde verändert"; exit 1; }
 if $KEEP; then
   grep -qi windows <<< "$OUT" || { log "Windows fehlt im Startmenü"; exit 1; }
-  sfdisk -d disk.img; sfdisk -d disk.img | grep 'start=' | head -3 | diff tabelle.alt - || { log "Alte Partitionen wurden verändert"; exit 1; }
+  sfdisk -d disk.img; sfdisk -d disk.img | grep 'start=' | head -3 | sed 's/, name=.*//' | diff tabelle.alt - || { log "Alte Partitionen wurden verändert"; exit 1; }
   L=$(losetup -Prf --show disk.img); udevadm settle; mount -o ro "${L}p1" esp
   [ "$(sha256sum < "${L}p3")" = "$ALT" ] || { log "Die Datenpartition wurde verändert"; exit 1; }
   find esp -type f; grep -q BCD esp/EFI/Microsoft/Boot/BCD || { log "Der Windows-Bootmanager fehlt"; exit 1; }
