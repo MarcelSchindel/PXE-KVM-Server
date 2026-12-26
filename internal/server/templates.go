@@ -21,7 +21,7 @@ reboot
 	"ubuntu": `#!ipxe
 echo PXE-KVM: {{.Name}}, Ubuntu wird geladen
 iseq ${platform} efi && shim {{.Files}}/shimx64.efi ||
-kernel {{.Files}}/vmlinuz initrd=initrd ip=dhcp url={{.Files}}/image.iso autoinstall ds=nocloud-net;s={{.Boot}}/ cloud-config-url=/dev/null initramfs_options=size=90% --- quiet || goto fail
+kernel {{.Files}}/vmlinuz initrd=initrd ip=dhcp url={{.Files}}/image.iso autoinstall ds=nocloud-net;s={{.Boot}}/ cloud-config-url=/dev/null initramfs_options=size=90%{{if .P.Keep}} subiquity-storage-version=2{{end}} --- quiet || goto fail
 initrd --name initrd {{.Files}}/initrd || goto fail
 boot || goto fail
 :fail
