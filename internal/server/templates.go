@@ -41,7 +41,7 @@ reboot
 echo PXE-KVM: {{.Name}}, Live-System wird geladen
 iseq ${platform} efi && shim {{.Files}}/shimx64.efi ||
 {{if eq .Spec.Distro "arch" -}}
-kernel {{.Files}}/vmlinuz initrd=initrd archisobasedir=arch archiso_http_srv={{.Files}}/iso/ ip=dhcp cms_verify=n || goto fail
+kernel {{.Files}}/vmlinuz initrd=initrd archisobasedir=arch archiso_http_srv={{.Files}}/iso/ ip=dhcp net.ifnames=0 BOOTIF=01-${netX/mac:hexhyp} cms_verify=n || goto fail
 {{- else -}}
 kernel {{.Files}}/vmlinuz initrd=initrd boot=casper ip=dhcp url={{.Files}}/image.iso locale=de_DE.UTF-8 console-setup/layoutcode=de --- quiet splash || goto fail
 {{- end}}
