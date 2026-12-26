@@ -75,4 +75,4 @@ go test ./...
 bash scripts/build-release.sh dev
 ```
 
-`internal/server` ist der zentrale Server, `internal/agent` die Firmware der KVM-Box, `web` die Oberfläche. Ein Tag `v*` baut automatisch ein Release.
+`internal/server` ist der zentrale Server, `internal/agent` die Firmware der KVM-Box, `web` die Oberfläche. Ein Release entsteht unter *Actions, Release, Run workflow* mit einer Versionsnummer wie `v0.1.0` oder durch einen Tag `v*`.
