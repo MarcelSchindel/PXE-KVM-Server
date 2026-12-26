@@ -219,7 +219,10 @@ curl -fsS {{.Boot}}/failed || true
 		"install.bat": "@echo off\r\nwpeinit\r\necho PXE-KVM: Windows-Installation fuer {{.P.Hostname}}\r\n" +
 			"set /a n=0\r\n:retry\r\nnet use Z: \"{{.Share}}\" /user:{{.SMBUser}} {{.SMBPass}} && goto ok\r\n" +
 			"set /a n+=1\r\nif %n% geq 20 goto fail\r\nping -n 4 127.0.0.1 >nul\r\ngoto retry\r\n" +
-			":ok\r\nZ:\\sources\\setup.exe /unattend:X:\\Windows\\System32\\unattend.xml\r\ngoto end\r\n" +
+			":ok\r\nZ:\\sources\\setup.exe /unattend:X:\\Windows\\System32\\unattend.xml\r\n" +
+			"set rc=%errorlevel%\r\nif %rc%==0 goto end\r\n" +
+			"echo Das Windows-Setup wurde beendet, Code %rc%. Die letzten Fehler:\r\n" +
+			"for %%f in (X:\\$WINDOWS.~BT\\Sources\\Panther\\setuperr.log X:\\Windows\\Panther\\setuperr.log X:\\Windows\\Panther\\setupact.log) do if exist %%f (echo --- %%f& powershell -c \"gc %%f -tail 12\" 2>nul || type %%f | more +0)\r\ncmd\r\ngoto end\r\n" +
 			":fail\r\necho Netzlaufwerk nicht erreichbar. Netzwerktreiber im Image vorhanden?\r\ncmd\r\n:end\r\n",
 		"unattend.xml": `<?xml version="1.0" encoding="utf-8"?>
 <unattend xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">

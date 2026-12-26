@@ -67,7 +67,11 @@ ende() {
   local rc=$?
   if [ $rc -ne 0 ]; then # Bildschirm als Text ins Protokoll
     shot ende
-    for f in $(find shots -name '*.png' | sort | tail -4); do lesen "$f"; done
+    n=4; [ "$KIND" != windows ] || n=40
+    for f in $(find shots -name '*.png' | sort | tail -$n); do
+      cmp -s "$f" vorher.png && continue; cp "$f" vorher.png # gleiche Bilder nur einmal
+      lesen "$f"
+    done
     echo '--- serielle Konsole'; tail -c 1500 serial.log
     echo '--- Server'; journalctl -u pxekvm-server --no-pager | tail -30
     echo '--- SSH'; timeout 15 ssh -v -i key -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes marcel@127.0.0.1 id 2>&1 | tail -12 || true
