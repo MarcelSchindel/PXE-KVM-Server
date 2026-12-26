@@ -47,11 +47,14 @@ func (s *Server) bootHandler() http.Handler {
 	return m
 }
 
+// Unter UEFI muss iPXE mit einem Fehler enden: Meldet eine Startoption Erfolg,
+// probiert die Firmware die Festplatte nicht mehr, sondern zeigt ihr Menü.
 const localBoot = `#!ipxe
 echo
 echo PXE-KVM: %s
 echo Start von der Festplatte ...
 sleep 1
+iseq ${platform} efi && exit 1 ||
 exit 0
 `
 

@@ -66,7 +66,7 @@ ende() {
   local rc=$?
   if [ $rc -ne 0 ]; then # Bildschirm als Text ins Protokoll
     shot ende
-    for f in $(ls shots/*.png | tail -4); do echo "--- $f"; convert "$f" -colorspace Gray -resize 250% -negate png:- | tesseract - - --psm 6 2>/dev/null | grep -v '^ *$' | head -50; done
+    for f in $(find shots -name '*.png' | sort | tail -4); do echo "--- $f"; convert "$f" -colorspace Gray -resize 250% -negate png:- | tesseract - - --psm 6 2>/dev/null | grep -v '^ *$' | head -50; done
     echo '--- serielle Konsole'; tail -c 1500 serial.log
     echo '--- Server'; journalctl -u pxekvm-server --no-pager | tail -30
     echo '--- SSH'; timeout 15 ssh -v -i key -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes marcel@127.0.0.1 id 2>&1 | tail -12 || true

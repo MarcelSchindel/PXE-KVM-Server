@@ -1,1 +1,1 @@
-["almalinux-9 uefi", "almalinux-9 bios"]
+["debian-13 uefi", "almalinux-9 bios", "ubuntu-26.04 uefi", "fedora uefi", "rocky-10 uefi", "kali bios", "arch bios", "mint uefi", "server-2025 uefi", "win11 uefi"]

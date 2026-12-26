@@ -197,7 +197,7 @@ func TestBoot(t *testing.T) {
 	e := setup(t)
 	e.init()
 	e.s.saveSetting("pxe", pxeSettings{Enabled: true})
-	if s := e.get("/boot.ipxe?mac=52-54-00-00-00-09&product=NUC"); !strings.Contains(s, "exit 0") || strings.Contains(s, "kernel") {
+	if s := e.get("/boot.ipxe?mac=52-54-00-00-00-09&product=NUC"); !strings.Contains(s, "efi && exit 1 ||\nexit 0") || strings.Contains(s, "kernel") {
 		t.Fatal("unbekannter Rechner:", s)
 	}
 	params := map[string]any{"hostname": "pc1", "username": "marcel", "password": `ge"heim<&>1`, "sshKey": ""}
