@@ -40,17 +40,17 @@ const (
 var catalog = []catalogEntry{
 	{Key: "debian-13", Name: "Debian 13 (trixie)", Kind: "debian", Group: "auto", load: loadDebian, base: "https://deb.debian.org/debian/dists/trixie/main/installer-amd64/current/images"},
 	{Key: "debian-12", Name: "Debian 12 (bookworm)", Kind: "debian", Group: "auto", load: loadDebian, base: "https://deb.debian.org/debian/dists/bookworm/main/installer-amd64/current/images"},
-	{Key: "ubuntu-26.04", Name: "Ubuntu 26.04 LTS", Kind: "ubuntu", Group: "auto", load: loadUbuntu, base: "https://releases.ubuntu.com/26.04", Note: "braucht zum Installieren 8 GB RAM"},
-	{Key: "ubuntu-24.04", Name: "Ubuntu 24.04 LTS", Kind: "ubuntu", Group: "auto", load: loadUbuntu, base: "https://releases.ubuntu.com/24.04", Note: "braucht zum Installieren 8 GB RAM"},
+	{Key: "ubuntu-26.04", Name: "Ubuntu 26.04 LTS", Kind: "ubuntu", Group: "auto", load: loadUbuntu, base: "https://releases.ubuntu.com/26.04", Note: "braucht zum Installieren 6 GB RAM"},
+	{Key: "ubuntu-24.04", Name: "Ubuntu 24.04 LTS", Kind: "ubuntu", Group: "auto", load: loadUbuntu, base: "https://releases.ubuntu.com/24.04", Note: "braucht zum Installieren mehr als 8 GB RAM, besser 26.04 nehmen"},
 	{Key: "fedora", Name: "Fedora", Kind: "kickstart", Group: "auto", load: loadFedora, base: "https://dl.fedoraproject.org/pub/fedora/linux/releases", Note: "neueste Version, braucht mindestens 4 GB RAM"},
 	{Key: "almalinux-10", Name: "AlmaLinux 10", Kind: "kickstart", Group: "auto", load: loadEL, base: "https://repo.almalinux.org/almalinux/10", Note: "braucht mindestens 4 GB RAM und eine CPU ab etwa 2013"},
 	{Key: "almalinux-9", Name: "AlmaLinux 9", Kind: "kickstart", Group: "auto", load: loadEL, base: "https://repo.almalinux.org/almalinux/9", Note: "braucht mindestens 4 GB RAM"},
 	{Key: "rocky-10", Name: "Rocky Linux 10", Kind: "kickstart", Group: "auto", load: loadEL, base: "https://dl.rockylinux.org/pub/rocky/10", Note: "braucht mindestens 4 GB RAM und eine CPU ab etwa 2013"},
 	{Key: "rocky-9", Name: "Rocky Linux 9", Kind: "kickstart", Group: "auto", load: loadEL, base: "https://dl.rockylinux.org/pub/rocky/9", Note: "braucht mindestens 4 GB RAM"},
 	{Key: "centos-stream-10", Name: "CentOS Stream 10", Kind: "kickstart", Group: "auto", load: loadEL, base: "https://mirror.stream.centos.org/10-stream", Note: "braucht mindestens 4 GB RAM und eine CPU ab etwa 2013"},
-	{Key: "kali", Name: "Kali Linux", Kind: "debian", Group: "auto", load: loadKali, base: "https://http.kali.org/kali/dists/kali-rolling/main/installer-amd64/current/images", Note: "mit den Standardwerkzeugen, Festplatte ab 30 GB"},
+	{Key: "kali", Name: "Kali Linux", Kind: "debian", Group: "auto", load: loadKali, base: "https://http.kali.org/kali/dists/kali-rolling/main/installer-amd64/current/images", Note: "mit den Standardwerkzeugen, Festplatte ab 30 GB, Secure Boot muss aus sein"},
 
-	{Key: "mint", Name: "Linux Mint Cinnamon", Kind: "live", Group: "live", load: loadMint, base: "https://mirrors.kernel.org/linuxmint/stable", Note: "neueste Version, braucht mindestens 8 GB RAM"},
+	{Key: "mint", Name: "Linux Mint Cinnamon", Kind: "live", Group: "live", load: loadMint, base: "https://mirrors.kernel.org/linuxmint/stable", Note: "neueste Version, braucht mindestens 6 GB RAM"},
 	{Key: "arch", Name: "Arch Linux", Kind: "live", Group: "live", load: loadArch, base: "https://geo.mirror.pkgbuild.com/iso/latest", Note: "Secure Boot muss aus sein, braucht mindestens 4 GB RAM"},
 
 	{Key: "win11", Name: "Windows 11 Enterprise", Kind: "windows", Group: "windows", Langs: true, load: loadWindows, base: "2382603 2382600", Page: evalPage + "windows-11-enterprise", Note: "90 Tage"},

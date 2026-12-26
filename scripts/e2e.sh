@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Echter Durchlauf auf einem Testrechner mit KVM (nicht auf einem produktiven System):
 # installiert das gebaute Paket, lädt eine Vorlage und installiert damit eine VM per PXE.
-#   sudo bash scripts/e2e.sh almalinux-9 [bios|uefi] [de|en] [desktop]
+#   sudo bash scripts/e2e.sh almalinux-9 [bios|uefi|ohnesb] [de|en] [desktop]
 # shellcheck disable=SC2054,SC2015
 set -euo pipefail
 KEY=$1 FW=${2:-bios} LANG_=${3:-de} DESK=${4:-}
@@ -47,9 +47,11 @@ NET="user,id=n,hostfwd=tcp:127.0.0.1:2222-:22"
 if [ "$FW" = bios ]; then
   NET+=",bootfile=http://$IP/start.ipxe"
 else
-  cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd vars.fd
+  CODE=OVMF_CODE_4M.secboot.fd; VARS=OVMF_VARS_4M.ms.fd
+  [ "$FW" = uefi ] || VARS=OVMF_VARS_4M.fd # Secure Boot aus
+  cp /usr/share/OVMF/$VARS vars.fd
   Q+=(-machine "q35,smm=on" -global driver=cfi.pflash01,property=secure,value=on
-    -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd -drive if=pflash,format=raw,file=vars.fd)
+    -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/$CODE -drive if=pflash,format=raw,file=vars.fd)
   NET+=",tftp=/var/lib/pxekvm/tftp,bootfile=snponly-shim.efi"
   mkdir tpm; swtpm socket --tpm2 --tpmstate dir=tpm --ctrl type=unixio,path=tpm/sock --daemon
   Q+=(-chardev "socket,id=tpm,path=$W/tpm/sock" -tpmdev emulator,id=t,chardev=tpm -device tpm-crb,tpmdev=t)
