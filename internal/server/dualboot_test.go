@@ -141,6 +141,10 @@ func TestKeepAnswerFiles(t *testing.T) {
 			if got := strings.Contains(o, "OS_PROBER=false"); got != keep {
 				t.Errorf("%s keep=%v: Startmenü %v", kind, keep, got)
 			}
+			// Ein grafisches GRUB-Menü kann einen Bildmodus hinterlassen, in dem Windows verzerrt erscheint.
+			if got := strings.Contains(o, "GRUB_TERMINAL=console"); got != keep {
+				t.Errorf("%s keep=%v: Textmenü %v", kind, keep, got)
+			}
 			if keep && (strings.Contains(o, "--all") || strings.Contains(o, "zerombr") || strings.Contains(o, "partman-auto/disk") || strings.Contains(o, "partman-auto/method") || strings.Contains(o, "new_label")) {
 				t.Errorf("%s würde löschen:\n%s", kind, o)
 			}
