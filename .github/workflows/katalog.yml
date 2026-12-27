@@ -51,6 +51,6 @@ jobs:
           sudo systemctl disable --now apache2 nginx 2>/dev/null || true
           sudo fuser -k 80/tcp 443/tcp || true
           ls -la /dev/kvm; df -h / | tail -1; free -g | sed -n 2p
-      - run: sudo MEM="$(case $WAS in cachyos*) echo 8192 ;; ubuntu-24*|fedora*desktop) echo 11264 ;; mint*|ubuntu-26*) echo 6144 ;; *) echo 5120 ;; esac)" MAXMIN="$([[ $WAS = win* || $WAS = server* || $WAS = *echt ]] && echo 90 || echo 60)" bash scripts/e2e.sh $WAS
+      - run: sudo MEM="$(case $WAS in cachyos*) echo 8192 ;; ubuntu-24*|fedora*desktop) echo 11264 ;; ubuntu-26*echt) echo 8192 ;; mint*|ubuntu-26*) echo 6144 ;; *) echo 5120 ;; esac)" MAXMIN="$([[ $WAS = win* || $WAS = server* || $WAS = *echt ]] && echo 90 || echo 60)" bash scripts/e2e.sh $WAS
         env:
           WAS: ${{ matrix.was }}
