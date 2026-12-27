@@ -19,7 +19,7 @@
 PXE-KVM combines two tools in one web app: a PXE server that installs machines over the network, and a KVM console that controls them in the browser, from the BIOS to the desktop. It runs as a VM on your Proxmox host.
 
 - **Installs without questions.** Windows, Debian, Ubuntu, Fedora, CachyOS and more. The server downloads the images itself.
-- **Nothing happens without your approval.** Only machines with a confirmed job are installed, all others boot from their own disk.
+- **Nothing happens without your approval.** Only machines with a confirmed job are installed, all others only show the boot menu.
 - **Stays at home.** No cloud, and your DHCP server stays in charge.
 - **Proxmox VMs need no extra hardware.** Console, power and installation go through the Proxmox API.
 - Also included: SSH terminal, ISO as a USB drive, two-factor login, view-only accounts and an activity log.
@@ -73,7 +73,7 @@ The script creates the VM, installs Debian and PXE-KVM, sets up your account, co
 
 ![Boot menu with live systems and tools](docs/images/boot-menu.png)
 
-Machines without a job show this menu for ten seconds when they boot from the network, then start from their own disk. Live systems you have downloaded, the memory test, device info and the iPXE shell start right from here. Installations always need approval in the browser. The memory test only works without Secure Boot.
+Machines without a job show this menu when they boot from the network, until you choose something. In the settings you can have them start from their own disk after a few seconds. That makes sense for machines without a screen that boot from the network first. Live systems you have downloaded, the memory test, device info and the iPXE shell start right from here. Installations always need approval in the browser. The memory test only works without Secure Boot.
 
 > [!WARNING]
 > Without dual boot, an installation erases the entire selected disk. If the machine has more than one, enter the right one or unplug the others.

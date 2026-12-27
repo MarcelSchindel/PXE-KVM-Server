@@ -48,3 +48,14 @@ func TestLocalScript(t *testing.T) {
 		t.Error(o)
 	}
 }
+
+func TestMenuStays(t *testing.T) {
+	e := setup(t)
+	if m := e.s.bootMenu("pc", "efi-x86_64"); !strings.Contains(m, "set zeit 0\n:menue") {
+		t.Error("Das Menü darf ohne Einstellung nicht von selbst verschwinden")
+	}
+	e.s.saveSetting("pxe", pxeSettings{Enabled: true, MenuSeconds: 30})
+	if m := e.s.bootMenu("pc", "efi-x86_64"); !strings.Contains(m, "set zeit 30000\n:menue") {
+		t.Error("Eingestellte Zeit fehlt")
+	}
+}

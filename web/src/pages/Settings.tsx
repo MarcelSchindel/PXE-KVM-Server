@@ -19,16 +19,17 @@ function Phone() {
     <p className="muted">Warnt das Handy vor dem Zertifikat, hinterlege auf dem Server ein eigenes, dem dein Handy vertraut. Wie das geht, steht in der Anleitung unter „Betrieb“.</p></section>
 }
 
-type PxeInfo = { enabled: boolean; iface: string; ifaces: { name: string; net: string; ip: string }[]; active: boolean; error: string; log: string[]; host: string; uefiFile: string; biosFile: string }
+type PxeInfo = { enabled: boolean; iface: string; menuSeconds: number; ifaces: { name: string; net: string; ip: string }[]; active: boolean; error: string; log: string[]; host: string; uefiFile: string; biosFile: string }
 
 function Pxe() {
   const { data: d, reload } = useLive<PxeInfo>('/settings/pxe', ['settings'])
   if (!d) return null
-  const save = (enabled: boolean, iface: string) => attempt(async () => { await api('PUT', '/settings/pxe', { enabled, iface }); reload() })
+  const save = (enabled: boolean, iface: string, menuSeconds = d.menuSeconds) => attempt(async () => { await api('PUT', '/settings/pxe', { enabled, iface, menuSeconds }); reload() })
   return <section><h2>PXE-Server</h2>
-    <p>{d.active ? 'Der PXE-Server läuft.' : d.enabled ? 'Der PXE-Server startet …' : 'Der PXE-Server ist ausgeschaltet.'} Dein DHCP-Server vergibt weiter die Adressen. Rechner ohne Auftrag starten ganz normal von der Festplatte.</p>
+    <p>{d.active ? 'Der PXE-Server läuft.' : d.enabled ? 'Der PXE-Server startet …' : 'Der PXE-Server ist ausgeschaltet.'} Dein DHCP-Server vergibt weiter die Adressen. Rechner ohne Auftrag zeigen beim Netzwerk-Start das Startmenü.</p>
     {d.error && <p className="bad">{d.error}</p>}
     <label>Netzwerk<select value={d.iface} onChange={e => save(d.enabled, e.target.value)}><option value="">Automatisch</option>{d.ifaces.map(i => <option key={i.name} value={i.name}>{i.name}, {i.net}</option>)}</select></label>
+    <label>Startmenü<select value={d.menuSeconds} onChange={e => save(d.enabled, d.iface, Number(e.target.value))}>{[...new Set([0, 10, 30, 60, d.menuSeconds])].sort((a, b) => a - b).map(n => <option key={n} value={n}>{n ? `Nach ${n} Sekunden von der Festplatte starten` : 'Bleibt stehen, bis du etwas auswählst'}</option>)}</select></label>
     <div className="row"><button className={d.enabled ? '' : 'primary'} onClick={() => save(!d.enabled, d.iface)}>{d.enabled ? 'Ausschalten' : 'Einschalten'}</button></div>
     <details><summary>Rechner in anderen VLANs</summary><p>PXE-Anfragen bleiben in ihrem Netz. Trage für andere VLANs im DHCP-Server als Netzwerk-Boot den Server <code>{d.host}</code> und als Datei <code>{d.uefiFile}</code> ein, für alte BIOS-Rechner <code>{d.biosFile}</code>. Bei UniFi heißt die Option „Network Boot“.</p></details>
     <details><summary>Protokoll</summary><pre className="log">{d.log.slice(-80).join('\n') || 'Noch leer'}</pre></details>

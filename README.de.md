@@ -19,7 +19,7 @@
 PXE-KVM vereint zwei Werkzeuge in einer Web-App: einen PXE-Server, der Rechner über das Netzwerk installiert, und eine KVM-Konsole, die sie im Browser bedient, vom BIOS bis zum Desktop. Es läuft als VM auf deinem Proxmox-Host.
 
 - **Ohne Fragen installieren.** Windows, Debian, Ubuntu, Fedora, CachyOS und andere, die Images lädt der Server selbst.
-- **Nichts passiert ohne Freigabe.** Nur Rechner mit einem bestätigten Auftrag werden installiert, alle anderen starten von ihrer Festplatte.
+- **Nichts passiert ohne Freigabe.** Nur Rechner mit einem bestätigten Auftrag werden installiert, alle anderen zeigen nur das Startmenü.
 - **Bleibt zu Hause.** Keine Cloud, und dein DHCP-Server bleibt zuständig.
 - **Proxmox-VMs ohne Zusatzhardware.** Konsole, Power und Installation laufen über die Proxmox-Schnittstelle.
 - Dazu SSH-Terminal, ISO als USB-Laufwerk, Zwei-Faktor-Anmeldung, Nur-ansehen-Konten und Verlauf.
@@ -73,7 +73,7 @@ Das Skript legt die VM an, installiert Debian und PXE-KVM, legt dein Konto an, b
 
 ![Startmenü mit Live-Systemen und Werkzeugen](docs/images/boot-menu.png)
 
-Rechner ohne Auftrag zeigen beim Netzwerk-Start zehn Sekunden lang dieses Menü und starten dann von der Festplatte. Geladene Live-Systeme, Speichertest, Geräteinfos und iPXE-Konsole gehen direkt von hier, Installationen nur mit Freigabe im Browser. Den Speichertest gibt es nur ohne Secure Boot.
+Rechner ohne Auftrag zeigen beim Netzwerk-Start dieses Menü, bis du etwas auswählst. In den Einstellungen kannst du festlegen, dass sie nach einigen Sekunden von selbst von der Festplatte starten. Das ist sinnvoll für Rechner ohne Bildschirm, bei denen das Netzwerk an erster Stelle steht. Geladene Live-Systeme, Speichertest, Geräteinfos und iPXE-Konsole gehen direkt von hier, Installationen nur mit Freigabe im Browser. Den Speichertest gibt es nur ohne Secure Boot.
 
 > [!WARNING]
 > Ohne Dual-Boot löscht eine Installation die ganze gewählte Festplatte. Hat der Rechner mehrere, gib die richtige an oder zieh die anderen ab.

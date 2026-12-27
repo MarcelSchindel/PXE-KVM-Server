@@ -29,7 +29,7 @@ export function Overview({ machines, admin, error }: { machines: Machine[] | nul
         <td className="num">{m.mac || 'nicht hinterlegt'}</td><td className="num">{m.lastSeen ? `${fmtTime(m.lastSeen)}, ${m.ip}` : 'noch nie'}</td></tr>)}</tbody></table>}
     {admin && !!machines?.length && !machines.some(m => m.demo) && <p><button className="link" onClick={demo}>Simulierten Rechner zum Ausprobieren anlegen</button></p>}
     {!!found?.length && <section><h2>Im Netzwerk entdeckt</h2>
-      <p>Diese Rechner haben per Netzwerk gestartet, sind aber noch nicht angelegt. Ohne Freigabe starten sie normal von ihrer Festplatte. Mit der Taste W wartet ein Rechner beim Netzwerk-Start auf deine Freigabe.</p>
+      <p>Diese Rechner haben per Netzwerk gestartet, sind aber noch nicht angelegt. Ohne Freigabe wird nichts installiert. Drück am Rechner im Startmenü W, dann wartet er auf deine Freigabe.</p>
       <table className="list cards"><thead><tr><th>MAC-Adresse</th><th>Gerät</th><th>Adresse</th><th>Gesehen</th><th /></tr></thead>
         <tbody>{found.map(f => <tr key={f.mac}><td className="num">{f.mac}</td><td>{[f.vendor, f.product].filter(Boolean).join(' ') || 'unbekannt'}</td><td className="num">{f.ip}</td><td className="num">{f.waiting ? <strong className="wait">wartet auf Freigabe</strong> : fmtTime(f.seen)}</td>
           <td>{admin && <div className="row"><button className={f.waiting ? 'primary' : ''} onClick={() => setInst(f)}>Installieren</button><button onClick={() => setAdd({ mac: f.mac })}>Anlegen</button></div>}</td></tr>)}</tbody></table></section>}

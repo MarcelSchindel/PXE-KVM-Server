@@ -27,7 +27,8 @@ const query = `/boot.ipxe?mac=${netX/mac:hexhyp}&vendor=${manufacturer:uristring
 
 type menuItem struct{ id, key, text, cmd string }
 
-// bootMenu zeigt das Startmenü. Ohne Tastendruck startet der Rechner nach 10 Sekunden von der Festplatte.
+// bootMenu zeigt das Startmenü. Es bleibt stehen, bis jemand etwas auswählt,
+// außer in den Einstellungen ist eine Zeit für den automatischen Start von der Festplatte eingetragen.
 func (s *Server) bootMenu(title, platform string) string {
 	base := s.bootBase()
 	groups := []struct {
@@ -61,7 +62,7 @@ func (s *Server) bootMenu(title, platform string) string {
 		menuItem{"aus", "a", "Ausschalten", "poweroff || goto fehler"})
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "#!ipxe\nset zeit 10000\n:menue\n"+menuLook, base)
+	fmt.Fprintf(&b, "#!ipxe\nset zeit %d\n:menue\n"+menuLook, s.pxe.settings().MenuSeconds*1000, base)
 	fmt.Fprintf(&b, "menu %s || goto alt\n", menuText(title))
 	for _, g := range groups {
 		if len(g.items) == 0 {
@@ -110,7 +111,7 @@ goto menue
 :alt
 echo
 echo PXE-KVM: %s
-prompt --key w --timeout 10000 Taste W: auf die Freigabe warten. Sonst Start von der Festplatte ... && goto wait ||
+prompt --key w --timeout ${zeit} Taste W: auf die Freigabe warten. Andere Taste: Start von der Festplatte ... && goto wait ||
 `, base, query, menuText(title))
 	if strings.HasPrefix(platform, "pcbios") { // im Textmodus gibt es keine Umlaute
 		return umlauts.Replace(b.String()) + s.toDisk()
@@ -157,6 +158,13 @@ func (s *Server) noJob(w http.ResponseWriter, r *http.Request, m *Machine, mac, 
 				w.Write(b)
 				return
 			}
+		}
+	}
+	// Direkt nach einer Installation soll das neue System von selbst starten.
+	if m != nil {
+		if j := s.lastJob(m.ID); j != nil && j.Status == "done" && now()-j.Updated < 600 {
+			fmt.Fprint(w, s.localBoot(m.Name+", Installation fertig"))
+			return
 		}
 	}
 	fmt.Fprint(w, s.bootMenu(text, q.Get("platform")))
