@@ -73,7 +73,7 @@ The script creates the VM, installs Debian and PXE-KVM, sets up your account, co
 
 ![Boot menu with live systems and tools](docs/images/boot-menu.png)
 
-Machines without a job show this menu for five seconds when they boot from the network, then start from their own disk. Live systems you have downloaded, the memory test, device info and the iPXE shell start right from here. Installations always need approval in the browser. The memory test only works without Secure Boot.
+Machines without a job show this menu for ten seconds when they boot from the network, then start from their own disk. Live systems you have downloaded, the memory test, device info and the iPXE shell start right from here. Installations always need approval in the browser. The memory test only works without Secure Boot.
 
 > [!WARNING]
 > Without dual boot, an installation erases the entire selected disk. If the machine has more than one, enter the right one or unplug the others.
