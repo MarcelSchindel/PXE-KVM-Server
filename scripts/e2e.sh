@@ -86,7 +86,8 @@ ende() {
     if [ "$KIND" = cachyos ]; then # auf Konsole 3 nachsehen, das Live-System hat kein root-Kennwort
       taste() { echo "sendkey $1" | socat - "unix-connect:$W/mon" >/dev/null 2>&1; sleep 0.15; }
       tippe() { local i c; for ((i = 0; i < ${#1}; i++)); do c=${1:i:1}; case $c in ' ') c='spc' ;; -) c='minus' ;; /) c='slash' ;; .) c='dot' ;; ';') c='semicolon' ;; esac; taste "$c"; done; taste ret; sleep 4; }
-      taste ctrl-alt-f3; sleep 3; tippe root; tippe 'clear;cat /proc/cmdline;systemctl --no-pager status pxekvm'; shot zz1
+      taste ctrl-alt-f3; sleep 3; tippe root; tippe 'clear;systemctl --no-pager status pxekvm;ip a;ip r;systemctl --failed'; shot zz1
+      tippe 'clear;journalctl --no-pager -b -u NetworkManager -u dhcpcd -n 40'; shot zz3
       tippe 'clear;tail -n 40 /run/pxekvm.log'; shot zz2
     fi
     n=4; [ "$KIND" != windows ] || n=12
@@ -109,7 +110,7 @@ while :; do
   S=$(jq -r .status <<< "$J")
   [ "$S" = "${LAST:-}" ] || { log "Auftrag: $S"; LAST=$S; }
   if [ "$KIND" = live ] && [ "$S" = installing ] && [ -z "${LIVE:-}" ]; then LIVE=1; END=$((SECONDS + 300)); fi
-  if [ "$KIND" = cachyos ] && [ "$S" = booting ] && [ $SECONDS -gt $((START + 720)) ]; then log "Der Installer startet nicht"; exit 1; fi
+  if [ "$KIND" = cachyos ] && [ "$S" = booting ] && [ $SECONDS -gt $((START + 540)) ]; then log "Der Installer startet nicht"; exit 1; fi
   [ $((n++ % 4)) -ne 0 ] || shot "$(printf '%04d' "$n")"
   B=$(find shots -name '*.png' | sort | tail -1)
   if [ "$KIND" = windows ] && [ -n "$B" ] && lesen "$B" | grep -q 'Setup wurde beendet'; then lesen "$B"; log "Das Windows-Setup ist gescheitert"; exit 1; fi
