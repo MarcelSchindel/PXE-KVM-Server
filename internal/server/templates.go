@@ -120,6 +120,8 @@ d-i clock-setup/ntp boolean true
 
 {{if .P.Keep}}d-i partman/early_command string wget -q -O /tmp/platz.sh {{.Boot}}/platz.sh && sh /tmp/platz.sh && wget -q -O /lib/partman/commit.d/00pxekvm {{.Boot}}/wache.sh && chmod 755 /lib/partman/commit.d/00pxekvm || sleep 999999
 d-i partman-auto/init_automatically_partition select biggest_free
+d-i partman-auto/method string regular
+d-i partman-partitioning/confirm_write_new_label boolean true
 {{else}}{{if .P.Disk}}d-i partman-auto/disk string {{.P.Disk}}
 d-i grub-installer/bootdev string {{.P.Disk}}
 {{else}}d-i partman/early_command string for D in $(list-devices disk); do [ "$(cat /sys/block/${D##*/}/size)" -lt 16000000 ] || break; done; debconf-set partman-auto/disk "$D"; debconf-set grub-installer/bootdev "$D"
