@@ -35,6 +35,9 @@ Run this as root on the Proxmox host and answer the questions, Enter accepts the
     wget https://github.com/MarcelSchindel/PXE-KVM-Server/releases/latest/download/pxekvm-setup.sh
     bash pxekvm-setup.sh
 
+> [!IMPORTANT]
+> The first release is still missing, until then this link does not work. If you do not want to wait, build the script yourself with `bash scripts/build-release.sh v0.4.0`, it ends up in `dist/`.
+
 The script creates the VM, installs Debian and PXE-KVM, sets up your account, connects Proxmox and turns PXE on. A static IP address is best, because KVM boxes remember it.
 
 **Updating:** download the new script and run `bash pxekvm-setup.sh --update 120` (120 = VM ID). Data and settings are kept.
@@ -60,7 +63,7 @@ The script creates the VM, installs Debian and PXE-KVM, sets up your account, co
 | Template | Installation |
 |---|---|
 | Debian, Ubuntu, Fedora, AlmaLinux, Rocky Linux, CentOS Stream, Kali | unattended, with a desktop if you like |
-| CachyOS | unattended, with KDE Plasma or Hyprland |
+| CachyOS | unattended, with KDE Plasma or Hyprland (still being tested) |
 | Windows 11 Enterprise, Windows Server 2025, 2022 and 2019 | unattended, official evaluation versions (90 or 180 days) in German or English |
 | Linux Mint, Arch Linux | boots as a live system, you install on the console |
 | your own Windows and Linux images | upload them or load them from an address |
@@ -121,11 +124,12 @@ The box needs a 64-bit Debian (for RK3588, the manufacturer's image) and a USB p
 |---|---|
 | Setup script, PXE boot, Debian installation | in use on a real Proxmox VE 9.3 |
 | Installation with the real images in test VMs, UEFI with Secure Boot | Debian 13, Ubuntu 26.04, Fedora 45, AlmaLinux 9, Rocky Linux 10, Windows 11 Enterprise, Windows Server 2022 |
-| the same without Secure Boot | @@OHNESB@@ |
+| the same without Secure Boot | Kali |
 | Live boot | Linux Mint, Arch Linux |
-| Dual boot next to a mock Windows disk | @@DUAL@@ |
+| Dual boot next to a mock Windows disk | Debian 13, AlmaLinux 9 |
 | Console in the browser (simulated machine) | 720p60, median 21 ms from picture to display on the same computer |
 | Login, permissions, jobs, Proxmox API, SSH | automated tests, Proxmox against a mock |
+| CachyOS, dual boot with Ubuntu, fixed size for Windows | being tested right now |
 | Remaining templates | download addresses checked, installation not tested individually |
 | KVM box on real hardware, dual boot next to a real Windows | not tested yet |
 
@@ -156,9 +160,9 @@ Known: Ubuntu 24.04 got stuck while loading with 8 GB of RAM, Fedora with a desk
 
 A release is made under *Actions, Release, Run workflow* with a version number such as `v0.4.0`.
 
-## Included parts
+## License
 
-[iPXE](https://ipxe.org) and [wimboot](https://github.com/ipxe/wimboot) (GPL), Archivo (OFL). The Go and npm packages are listed in `go.mod` and `web/package.json`.
+[MIT](LICENSE). Included third-party parts keep their own licenses: [iPXE](https://ipxe.org) and [wimboot](https://github.com/ipxe/wimboot) (GPL), Archivo (OFL). The Go and npm packages are listed in `go.mod` and `web/package.json`.
 
 ---
 

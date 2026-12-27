@@ -149,22 +149,74 @@ dialog footer { display: flex; justify-content: flex-end; gap: .6rem; margin-top
 .toasts div { background: var(--ink); color: var(--plate); padding: .65rem .9rem; border-radius: 3px; border-left: 5px solid var(--mouse); overflow-wrap: anywhere; }
 .toasts div.bad { border-left-color: var(--red); }
 
-@media (max-width: 800px) {
-  .shell { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
-  aside { border-right: 0; border-bottom: 1px solid var(--line); flex-direction: row; overflow-x: auto; align-items: stretch; }
-  .brand { padding: .6rem .8rem; font-size: 0; gap: 0; }
-  aside nav { flex-direction: row; }
-  aside nav a, aside nav button { border-left: 0; border-bottom: 3px solid transparent; white-space: nowrap; padding: .6rem .8rem; align-items: center; }
-  aside nav a[aria-current] { border-bottom-color: var(--vga); }
-  .machines { flex: none; overflow: visible; }
-  .machines small { display: none; }
-  .admin { border: 0; padding: 0; }
-  .page { padding: 1rem 1rem 3rem; }
+.tabs, .back { display: none; }
+.touchkeys { display: flex; gap: .35rem; padding: .5rem .8rem; overflow-x: auto; scrollbar-width: none; position: relative; background: var(--plate); }
+.touchkeys::-webkit-scrollbar { display: none; }
+.touchkeys button { flex: none; min-width: 2.75rem; min-height: 2.75rem; justify-content: center; touch-action: manipulation; }
+.touchkeys button[aria-pressed=true]:not(.primary) { background: var(--kbd); border-color: var(--kbd); color: var(--panel); }
+.touchkeys textarea { position: absolute; left: 0; top: 0; width: 1px; height: 1px; min-height: 0; opacity: 0; padding: 0; border: 0; font-size: 16px; resize: none; pointer-events: none; }
+
+/* Handy, hochkant und quer: Leiste unten statt Spalte links, große Tippflächen. */
+@media (max-width: 800px), (max-height: 500px) and (pointer: coarse) {
+  html, body { overflow: hidden; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+  body { position: fixed; inset: 0; -webkit-text-size-adjust: 100%; }
+  #root { height: var(--vh, 100dvh); }
+  input, select, textarea { font-size: 16px; } /* darunter zoomt iOS beim Antippen */
+  button, input, select { min-height: 2.75rem; }
+  .check input { min-height: 1.3rem; width: 1.3rem; }
+  .gate { height: 100%; overflow: auto; padding-top: calc(1.5rem + env(safe-area-inset-top)); }
+
+  .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+  aside { display: none; }
+  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--panel); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+  .tabs a { display: grid; justify-items: center; gap: .15rem; padding: .5rem .3rem .4rem; font-size: .75rem; font-weight: 550; color: var(--dim); text-decoration: none; }
+  .tabs svg { width: 1.6rem; height: 1.6rem; fill: none; stroke: currentColor; stroke-width: 1.7; }
+  .tabs a[aria-current] { color: var(--vga); }
+  .shell:has(.machine) .tabs { display: none; }
+
+  main { -webkit-overflow-scrolling: touch; }
+  .page { padding: 1.2rem 1rem 2.5rem; }
   .cols { grid-template-columns: 1fr; }
   .list { display: block; overflow-x: auto; }
-  .machine > header { padding: .6rem .8rem 0; }
-  .machine > header nav { margin-left: 0; width: 100%; overflow-x: auto; }
-  .tools { padding: .5rem .8rem; }
-  .hint { padding: .4rem .8rem; }
+  .list.cards, .list.cards tbody { display: block; overflow: visible; }
+  .list.cards thead { display: none; }
+  .list.cards tr { display: grid; gap: .15rem; padding: .8rem 0; border-top: 1px solid var(--line); }
+  .list.cards td { border: 0; padding: 0; color: var(--dim); font-size: .92rem; white-space: normal; }
+  .list.cards td:empty { display: none; }
+  .list.cards td:first-child { color: var(--ink); font-weight: 600; font-size: 1.05rem; }
+  .list.cards td:first-child a { min-height: 2rem; width: 100%; }
+  .list.cards td:last-child:has(button) { text-align: left; margin-top: .5rem; }
+  .list.machines-list td:nth-child(n+3) { display: none; }
+  .list.cards tr:has(> td:last-child > button) { grid-template-columns: 1fr auto; }
+  .list.cards td:last-child:has(> button) { grid-column: 2; grid-row: 1 / span 3; align-self: center; margin: 0; }
+  .list.cards .row button { flex: 1; justify-content: center; }
+
+  .machine { padding-bottom: env(safe-area-inset-bottom); }
+  .machine > header { padding: .3rem 1rem 0; gap: 0 .8rem; }
+  .back { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.6rem; width: 100%; color: var(--vga); text-decoration: none; }
+  .machine > header h1, .state { padding-bottom: .4rem; }
+  .machine > header nav { margin: 0 -1rem; width: calc(100% + 2rem); padding: 0 .3rem; overflow-x: auto; scrollbar-width: none; }
+  .machine > header nav a { padding: .6rem .7rem .7rem; white-space: nowrap; }
+  .machine > .page { overflow: auto; }
+  .tools { padding: .5rem .8rem; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .tools > * { flex: none; }
+  .tools .grow { display: none; }
+  .pop { position: fixed; top: auto; left: .6rem; right: .6rem; bottom: calc(.6rem + env(safe-area-inset-bottom)); max-height: 70%; overflow: auto; }
+  .hint { padding: .1rem 1rem .5rem; min-height: 0; }
+
+  dialog { width: 100%; max-width: 100%; max-height: 92%; margin: auto 0 0; border: 0; border-radius: 12px 12px 0 0; padding: 1.3rem 1rem calc(1rem + env(safe-area-inset-bottom)); }
+  dialog.wide { width: 100%; }
+  dialog footer button { flex: 1; justify-content: center; }
+  .toasts { left: 1rem; bottom: calc(5rem + env(safe-area-inset-bottom)); max-width: none; }
+}
+/* Quer gehalten zählt nur das Bild. */
+@media (max-height: 500px) and (pointer: coarse) {
+  .machine > header { flex-wrap: nowrap; }
+  .back { width: auto; }
+  .machine > header h1 { font-size: 1rem; padding: .5rem 0; }
+  .state, .hint { display: none; }
+  .machine > header nav { margin: 0 0 0 auto; width: auto; }
+  .stage { min-height: 0; }
+  .touchkeys, .tools { padding: .3rem .8rem; flex-wrap: nowrap; }
 }
 @media (prefers-reduced-motion: no-preference) { button, .stage::after { transition: background-color .12s, border-color .12s; } }

@@ -90,3 +90,9 @@ echo; echo "Fertig, Neustart ..."
 sleep 3
 systemctl reboot
 `
+
+// CachyUnit ist der Dienst, der im Live-System das Installationsskript holt und startet.
+// Er wird als Zugangsdatum auf der Kernel-Zeile übergeben und braucht dort keine Anführungszeichen.
+func (v bootVars) CachyUnit() string {
+	return "[Service]\nExecStart=/usr/bin/bash -c 'until curl -fsS " + v.Boot + "/cachyos.sh -o /run/pxekvm.sh; do sleep 2; done; exec bash /run/pxekvm.sh'\n"
+}

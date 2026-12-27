@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"mime"
 	"net"
 	"net/http"
 	"os"
@@ -194,6 +195,7 @@ func (s *Server) webHandler() http.Handler {
 	m.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 404, map[string]string{"error": "nicht gefunden"})
 	})
+	mime.AddExtensionType(".webmanifest", "application/manifest+json")
 	files := http.FileServerFS(s.cfg.WebFiles)
 	m.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		p := strings.TrimPrefix(r.URL.Path, "/")

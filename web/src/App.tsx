@@ -88,5 +88,10 @@ function Shell({ user, version, reload }: { user: User; version: string; reload:
       </nav>
     </aside>
     <main>{page}</main>
+    <nav aria-label="Hauptmenü" className="tabs">
+      <Link to="/" current={path === '/' || !!id}><svg viewBox="0 0 24 24" aria-hidden><path d="M3 4h18v12H3zM9 20h6M12 16v4" /></svg>Rechner</Link>
+      <Link to="/images" current={path.startsWith('/images')}><svg viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="2.5" /></svg>Images</Link>
+      <Link to="/einstellungen" current={path.startsWith('/einstellungen')}><svg viewBox="0 0 24 24" aria-hidden><path d="M3 7h9M18 7h3M3 17h3M12 17h9" /><circle cx="15" cy="7" r="2.6" /><circle cx="9" cy="17" r="2.6" /></svg>Einstellungen</Link>
+    </nav>
   </div>
 }
