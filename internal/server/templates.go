@@ -122,7 +122,7 @@ d-i clock-setup/ntp boolean true
 d-i partman-auto/init_automatically_partition select biggest_free
 {{else}}{{if .P.Disk}}d-i partman-auto/disk string {{.P.Disk}}
 d-i grub-installer/bootdev string {{.P.Disk}}
-{{else}}d-i partman/early_command string D="$(list-devices disk | head -n1)"; debconf-set partman-auto/disk "$D"; debconf-set grub-installer/bootdev "$D"
+{{else}}d-i partman/early_command string for D in $(list-devices disk); do [ "$(cat /sys/block/${D##*/}/size)" -lt 16000000 ] || break; done; debconf-set partman-auto/disk "$D"; debconf-set grub-installer/bootdev "$D"
 {{end}}{{end}}d-i partman-auto/method string regular
 d-i partman-lvm/device_remove_lvm boolean true
 d-i partman-md/device_remove_md boolean true
@@ -213,7 +213,7 @@ bootloader --boot-drive=$D
 autopart --type=plain --nohome
 KS
 {{else}}D="{{.P.Disk}}"
-[ -n "$D" ] || D=$(lsblk -dnpo NAME,TYPE,RM,RO | awk '$2=="disk" && $3==0 && $4==0 && $1 !~ /zram|loop/ && !n++ {print $1}')
+[ -n "$D" ] || D=$(lsblk -bdnpo NAME,TYPE,RM,RO,SIZE | awk '$2=="disk" && $3==0 && $4==0 && $5>8e9 && $1 !~ /zram|loop/ && !n++ {print $1}')
 D=${D#/dev/}
 cat > /tmp/platte.ks <<KS
 ignoredisk --only-use=$D

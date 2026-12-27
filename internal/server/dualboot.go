@@ -54,7 +54,7 @@ echo; echo "PXE-KVM: CachyOS wird auf {{.P.Hostname}} installiert"
 systemctl start systemd-timesyncd pacman-init 2>/dev/null
 getent hosts cachyos.org > /dev/null || { rm -f /etc/resolv.conf; printf 'nameserver %s\n' $(ip -4 route | awk '/^default/ {print $3; exit}') 9.9.9.9 > /etc/resolv.conf; }
 D="{{.P.Disk}}"
-[ -n "$D" ] || D=$(lsblk -dnpo NAME,TYPE,RM,RO | awk '$2=="disk" && $3==0 && $4==0 && $1 !~ /zram|loop/ && !n++ {print $1}')
+[ -n "$D" ] || D=$(lsblk -bdnpo NAME,TYPE,RM,RO,SIZE | awk '$2=="disk" && $3==0 && $4==0 && $5>8e9 && $1 !~ /zram|loop/ && !n++ {print $1}')
 [ -b "$D" ] || scheitern '?grund=disk'
 D=$(readlink -f "$D")
 # Der Installer auf dem ISO kann Pakete verlangen, die es nicht mehr gibt. Deshalb zuerst aktualisieren.

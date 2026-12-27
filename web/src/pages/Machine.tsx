@@ -95,7 +95,7 @@ function InstallForm({ m, found, img, images, setPick, close }: { m: Machine | n
     <label>Benutzername<input name="username" required autoComplete="off" autoCapitalize="none" placeholder="marcel" /></label>
     <label>Passwort für den neuen Rechner<input name="password" type="password" required minLength={8} autoComplete="new-password" /></label>
     {!win && <label>Öffentlicher SSH-Schlüssel, optional<input name="sshKey" placeholder="ssh-ed25519 AAAA…" autoComplete="off" /></label>}
-    <label>Festplatte<input name="disk" placeholder={win ? 'leer = Datenträger 0' : keep ? 'leer = die mit dem meisten freien Platz' : 'leer = erste gefundene, sonst z. B. /dev/nvme0n1'} /></label>
+    <label>Festplatte<input name="disk" placeholder={win ? 'leer = Datenträger 0' : keep ? 'leer = die mit dem meisten freien Platz' : 'leer = erste ab 8 GB, sonst z. B. /dev/nvme0n1'} /></label>
     {win && <><label>Edition{eds.length ? <select name="edition" defaultValue={(eds.find(x => !x.core) ?? eds[0]).index}>{eds.map(x => <option key={x.index} value={x.index}>{x.name}{x.core ? ' (nur Befehlszeile)' : ''}</option>)}</select>
       : <input name="edition" type="number" min={1} max={20} defaultValue={1} title="Nummer im Image" />}</label>
       <label>Produktschlüssel, optional<input name="productKey" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" autoComplete="off" /></label>
