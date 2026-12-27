@@ -87,7 +87,8 @@ else
   Q+=(-device virtio-scsi-pci -drive file=disk.img,format=raw,if=none,id=d,discard=unmap -device scsi-hd,drive=d,bootindex=2
     -drive file=zweite.img,if=none,id=z,format=raw -device scsi-hd,drive=z -device "virtio-net-pci,netdev=n,mac=$MAC,bootindex=1")
 fi
-qemu-system-x86_64 "${Q[@]}" -netdev "$NET" &
+X=(); [ "$ART" != echt ] || X=(-no-reboot) # nach der Installation startet die VM unten neu, mit der Reihenfolge der Firmware
+qemu-system-x86_64 "${Q[@]}" -netdev "$NET" "${X[@]}" &
 VM=$!
 lesen() { echo "--- $1"; convert "$1" -colorspace Gray -resize 250% -negate png:- | tesseract - - --psm 6 2>/dev/null | grep -v '^ *$' | head -50 || true; }
 ende() {
@@ -163,6 +164,13 @@ jq -r '.events[].text' <<< "$J"
   fi
   exit 0; }
 
+if [ "$ART" = echt ]; then
+  for _ in $(seq 40); do kill -0 $VM 2>/dev/null || break; sleep 3; done
+  kill $VM 2>/dev/null || true; wait $VM 2>/dev/null || true; pkill swtpm || true; sleep 1
+  swtpm socket --tpm2 --tpmstate dir=tpm --ctrl type=unixio,path=tpm/sock --daemon
+  qemu-system-x86_64 "${Q[@]/,bootindex=1/}" -netdev "$NET" &
+  VM=$!
+fi
 log "Warte auf den Start von der Festplatte"
 for i in $(seq 1 36); do
   if OUT=$(ssh -i key -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 -o BatchMode=yes -o LogLevel=ERROR marcel@127.0.0.1 \
