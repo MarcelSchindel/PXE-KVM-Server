@@ -197,7 +197,7 @@ func TestBoot(t *testing.T) {
 	e := setup(t)
 	e.init()
 	e.s.saveSetting("pxe", pxeSettings{Enabled: true})
-	if s := e.get("/boot.ipxe?mac=52-54-00-00-00-09&product=NUC"); !strings.Contains(s, "efi && exit 1 ||\nexit 0") || strings.Contains(s, "kernel") {
+	if s := e.get("/boot.ipxe?mac=52-54-00-00-00-09&product=NUC"); !strings.Contains(s, "/local.ipxe?order=") || strings.Contains(s, "kernel") {
 		t.Fatal("unbekannter Rechner:", s)
 	}
 	// Ein wartender Rechner erscheint als solcher und bekommt nach der Freigabe sofort den Installer.

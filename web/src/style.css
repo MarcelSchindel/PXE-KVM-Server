@@ -183,6 +183,7 @@ dialog footer { display: flex; justify-content: flex-end; gap: .6rem; margin-top
   .list.cards tr { display: grid; gap: .15rem; padding: .8rem 0; border-top: 1px solid var(--line); }
   .list.cards td { border: 0; padding: 0; color: var(--dim); font-size: .92rem; white-space: normal; }
   .list.cards td:empty { display: none; }
+  .list.cards td button:not(.primary, .danger, .link) { color: var(--ink); } /* sonst sehen sie gesperrt aus */
   .list.cards td:first-child { color: var(--ink); font-weight: 600; font-size: 1.05rem; }
   .list.cards td:first-child a { min-height: 2rem; width: 100%; }
   .list.cards td:last-child:has(button) { text-align: left; margin-top: .5rem; }

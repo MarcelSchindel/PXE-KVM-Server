@@ -25,19 +25,9 @@ cpair --foreground 6 --background 9 3 ||
 
 const query = `/boot.ipxe?mac=${netX/mac:hexhyp}&vendor=${manufacturer:uristring}&product=${product:uristring}&platform=${platform}-${buildarch}`
 
-// Unter UEFI muss iPXE mit einem Fehler enden: Meldet eine Startoption Erfolg,
-// probiert die Firmware die Festplatte nicht mehr, sondern zeigt ihr Menü.
-const toDisk = `:local
-console ||
-echo
-echo Start von der Festplatte ...
-iseq ${platform} efi && exit 1 ||
-exit 0
-`
-
 type menuItem struct{ id, key, text, cmd string }
 
-// bootMenu zeigt das Startmenü. Ohne Tastendruck startet der Rechner nach 5 Sekunden von der Festplatte.
+// bootMenu zeigt das Startmenü. Ohne Tastendruck startet der Rechner nach 10 Sekunden von der Festplatte.
 func (s *Server) bootMenu(title, platform string) string {
 	base := s.bootBase()
 	groups := []struct {
@@ -71,7 +61,7 @@ func (s *Server) bootMenu(title, platform string) string {
 		menuItem{"aus", "a", "Ausschalten", "poweroff || goto fehler"})
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "#!ipxe\nset zeit 5000\n:menue\n"+menuLook, base)
+	fmt.Fprintf(&b, "#!ipxe\nset zeit 10000\n:menue\n"+menuLook, base)
 	fmt.Fprintf(&b, "menu %s || goto alt\n", menuText(title))
 	for _, g := range groups {
 		if len(g.items) == 0 {
@@ -120,12 +110,12 @@ goto menue
 :alt
 echo
 echo PXE-KVM: %s
-prompt --key w --timeout 5000 Taste W: auf die Freigabe warten. Sonst Start von der Festplatte ... && goto wait ||
+prompt --key w --timeout 10000 Taste W: auf die Freigabe warten. Sonst Start von der Festplatte ... && goto wait ||
 `, base, query, menuText(title))
 	if strings.HasPrefix(platform, "pcbios") { // im Textmodus gibt es keine Umlaute
-		return umlauts.Replace(b.String()) + toDisk
+		return umlauts.Replace(b.String()) + s.toDisk()
 	}
-	return b.String() + toDisk
+	return b.String() + s.toDisk()
 }
 
 var umlauts = strings.NewReplacer("ä", "ae", "ö", "oe", "ü", "ue", "Ä", "Ae", "Ö", "Oe", "Ü", "Ue", "ß", "ss")
@@ -138,7 +128,7 @@ func menuText(t string) string {
 const waitBoot = `#!ipxe
 prompt --key 0x1b --timeout 4000 && goto local ||
 chain --replace %s` + query + `&wait=1 ||
-` + toDisk
+`
 
 const waitFor = 15 * time.Second // so lange gilt ein Rechner nach seiner letzten Nachfrage als wartend
 
@@ -154,6 +144,7 @@ func (s *Server) noJob(w http.ResponseWriter, r *http.Request, m *Machine, mac, 
 		s.waiting.Store(mac, time.Now())
 		time.AfterFunc(waitFor+time.Second, func() { s.events.publish("discovered") }) // Anzeige beenden, wenn er nicht mehr fragt
 		fmt.Fprintf(w, waitBoot, s.bootBase())
+		fmt.Fprint(w, s.toDisk())
 		return
 	}
 	s.waiting.Delete(mac)

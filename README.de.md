@@ -73,7 +73,7 @@ Das Skript legt die VM an, installiert Debian und PXE-KVM, legt dein Konto an, b
 
 ![Startmenü mit Live-Systemen und Werkzeugen](docs/images/boot-menu.png)
 
-Rechner ohne Auftrag zeigen beim Netzwerk-Start fünf Sekunden lang dieses Menü und starten dann von der Festplatte. Geladene Live-Systeme, Speichertest, Geräteinfos und iPXE-Konsole gehen direkt von hier, Installationen nur mit Freigabe im Browser. Den Speichertest gibt es nur ohne Secure Boot.
+Rechner ohne Auftrag zeigen beim Netzwerk-Start zehn Sekunden lang dieses Menü und starten dann von der Festplatte. Geladene Live-Systeme, Speichertest, Geräteinfos und iPXE-Konsole gehen direkt von hier, Installationen nur mit Freigabe im Browser. Den Speichertest gibt es nur ohne Secure Boot.
 
 > [!WARNING]
 > Ohne Dual-Boot löscht eine Installation die ganze gewählte Festplatte. Hat der Rechner mehrere, gib die richtige an oder zieh die anderen ab.

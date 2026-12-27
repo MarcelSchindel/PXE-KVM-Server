@@ -45,6 +45,7 @@ func (s *Server) bootHandler() http.Handler {
 	m.HandleFunc("GET /tools/{file}", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFile(w, r, filepath.Join(s.toolDir(), filepath.Base(r.PathValue("file"))))
 	})
+	m.HandleFunc("GET /local.ipxe", s.localScript)
 	m.HandleFunc("GET /boot.png", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFileFS(w, r, s.cfg.WebFiles, "boot.png")
 	})
@@ -53,17 +54,6 @@ func (s *Server) bootHandler() http.Handler {
 	})
 	return m
 }
-
-// Unter UEFI muss iPXE mit einem Fehler enden: Meldet eine Startoption Erfolg,
-// probiert die Firmware die Festplatte nicht mehr, sondern zeigt ihr Menü.
-const localBoot = `#!ipxe
-echo
-echo PXE-KVM: %s
-echo Start von der Festplatte ...
-sleep 1
-iseq ${platform} efi && exit 1 ||
-exit 0
-`
 
 func clip(s string) string {
 	s = strings.Map(func(r rune) rune {
@@ -84,7 +74,7 @@ func (s *Server) bootScript(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	mac, err := normMAC(q.Get("mac"))
 	if err != nil || mac == "" {
-		fmt.Fprintf(w, localBoot, "keine MAC-Adresse uebermittelt")
+		fmt.Fprint(w, s.localBoot("keine MAC-Adresse uebermittelt"))
 		return
 	}
 	ip := hostOnly(r.RemoteAddr)
@@ -108,18 +98,18 @@ func (s *Server) bootScript(w http.ResponseWriter, r *http.Request) {
 	if j.Status == "installing" {
 		// Der Installer lief schon. Nicht noch einmal von vorn beginnen.
 		s.jobEvent(j.ID, "Neustart während der Installation, startet von der Festplatte")
-		fmt.Fprintf(w, localBoot, m.Name+", Installation laeuft")
+		fmt.Fprint(w, s.localBoot(m.Name+", Installation laeuft"))
 		return
 	}
 	if j.boots >= 3 {
 		s.setJob(j, "failed", "Dreimal per Netzwerk gestartet, ohne dass der Installer sich gemeldet hat")
-		fmt.Fprintf(w, localBoot, m.Name+", Auftrag abgebrochen")
+		fmt.Fprint(w, s.localBoot(m.Name+", Auftrag abgebrochen"))
 		return
 	}
 	img, err := s.image(j.ImageID)
 	if err != nil {
 		s.setJob(j, "failed", "Das Image gibt es nicht mehr")
-		fmt.Fprintf(w, localBoot, "Image fehlt")
+		fmt.Fprint(w, s.localBoot("Image fehlt"))
 		return
 	}
 	v := s.vars(m, j, img)
@@ -127,7 +117,7 @@ func (s *Server) bootScript(w http.ResponseWriter, r *http.Request) {
 		c, err := s.render(img.Spec.Cmdline, v)
 		if err != nil {
 			s.setJob(j, "failed", "Kernel-Parameter: "+err.Error())
-			fmt.Fprintf(w, localBoot, "Fehler in den Kernel-Parametern")
+			fmt.Fprint(w, s.localBoot("Fehler in den Kernel-Parametern"))
 			return
 		}
 		v.Spec.Cmdline = string(c)
@@ -136,7 +126,7 @@ func (s *Server) bootScript(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		slog.Error("Boot-Skript", "err", err)
 		s.setJob(j, "failed", "Boot-Skript: "+err.Error())
-		fmt.Fprintf(w, localBoot, "Fehler im Boot-Skript")
+		fmt.Fprint(w, s.localBoot("Fehler im Boot-Skript"))
 		return
 	}
 	s.db.Exec(`UPDATE jobs SET boots=boots+1 WHERE id=?`, j.ID)
