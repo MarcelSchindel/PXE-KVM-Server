@@ -35,6 +35,9 @@ Auf dem Proxmox-Host als root ausführen und die Fragen beantworten, Enter über
     wget https://github.com/MarcelSchindel/PXE-KVM-Server/releases/latest/download/pxekvm-setup.sh
     bash pxekvm-setup.sh
 
+> [!IMPORTANT]
+> Das erste Release fehlt noch, bis dahin funktioniert dieser Link nicht. Wer nicht warten will, baut das Skript mit `bash scripts/build-release.sh v0.4.0` selbst, es liegt danach in `dist/`.
+
 Das Skript legt die VM an, installiert Debian und PXE-KVM, legt dein Konto an, bindet Proxmox an und schaltet PXE ein. Gib der VM am besten eine feste IP-Adresse, weil sich KVM-Boxen die Adresse merken.
 
 **Aktualisieren:** das neue Skript laden und `bash pxekvm-setup.sh --update 120` ausführen (120 = VM-ID). Daten und Einstellungen bleiben erhalten.
@@ -60,7 +63,7 @@ Das Skript legt die VM an, installiert Debian und PXE-KVM, legt dein Konto an, b
 | Vorlage | Installation |
 |---|---|
 | Debian, Ubuntu, Fedora, AlmaLinux, Rocky Linux, CentOS Stream, Kali | ohne Fragen, auf Wunsch mit grafischer Oberfläche |
-| CachyOS | ohne Fragen, mit KDE Plasma oder Hyprland |
+| CachyOS | ohne Fragen, mit KDE Plasma oder Hyprland (noch im Test) |
 | Windows 11 Enterprise, Windows Server 2025, 2022 und 2019 | ohne Fragen, offizielle Testversionen (90 oder 180 Tage) auf Deutsch oder Englisch |
 | Linux Mint, Arch Linux | startet als Live-System, Installation auf der Konsole |
 | eigene Windows- und Linux-Images | hochladen oder von einer Adresse laden |
@@ -121,11 +124,12 @@ Die Box braucht ein 64-Bit-Debian (beim RK3588 das Image des Herstellers) und f�
 |---|---|
 | Setup-Skript, PXE-Start, Debian-Installation | auf echtem Proxmox VE 9.3 im Einsatz |
 | Installation mit den echten Images in Test-VMs, UEFI mit Secure Boot | Debian 13, Ubuntu 26.04, Fedora 45, AlmaLinux 9, Rocky Linux 10, Windows 11 Enterprise, Windows Server 2022 |
-| dasselbe ohne Secure Boot | @@OHNESB@@ |
+| dasselbe ohne Secure Boot | Kali |
 | Live-Start | Linux Mint, Arch Linux |
-| Dual-Boot neben einer nachgebildeten Windows-Platte | @@DUAL@@ |
+| Dual-Boot neben einer nachgebildeten Windows-Platte | Debian 13, AlmaLinux 9 |
 | Konsole im Browser (simulierter Rechner) | 720p60, Median 21 ms vom Bild bis zur Anzeige auf demselben Rechner |
 | Anmeldung, Rechte, Aufträge, Proxmox-Schnittstelle, SSH | automatische Tests, Proxmox gegen eine Nachbildung |
+| CachyOS, Dual-Boot mit Ubuntu, feste Größe für Windows | wird gerade getestet |
 | übrige Vorlagen | Download-Adressen geprüft, Installation nicht einzeln getestet |
 | KVM-Box auf echter Hardware, Dual-Boot neben einem echten Windows | noch nicht getestet |
 
