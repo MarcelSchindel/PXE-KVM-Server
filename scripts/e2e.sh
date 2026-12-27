@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Echter Durchlauf auf einem Testrechner mit KVM (nicht auf einem produktiven System):
 # installiert das gebaute Paket, lädt eine Vorlage und installiert damit eine VM per PXE.
-#   sudo bash scripts/e2e.sh almalinux-9 [bios|uefi|ohnesb] [de|en] [desktop|neben|voll|platz|echt|kde|hyprland]
-# neben = Dual-Boot in den freien Platz, voll = Dual-Boot ohne freien Platz, muss ohne Änderung abbrechen
+#   sudo bash scripts/e2e.sh almalinux-9 [bios|uefi|ohnesb] [de|en] [desktop|neben|allein|voll|wache|platz|echt|kde|hyprland]
+# neben = Dual-Boot in den freien Platz, allein = dasselbe mit nur einer Festplatte, voll = Dual-Boot ohne freien Platz, muss ohne Änderung abbrechen
+# wache = wie allein, erwartet aber einen Abbruch ohne Änderung (für absichtlich falsche Antwortdateien)
 # platz = Windows bekommt 64 GB, der Rest der Platte bleibt frei
 # echt = installiert erst Windows Server 2022 mit 64 GB, dann die Vorlage daneben, und startet zuletzt Windows über das Menü
 # shellcheck disable=SC2054,SC2015
 set -euo pipefail
 KEY=$1 FW=${2:-bios} LANG_=${3:-de} ART=${4:-} DESK='' ENV='' KEEP=false GB=0 PLATTE=40G
-case $ART in desktop) DESK=1 ;; kde|hyprland) DESK=1 ENV=$ART ;; neben|voll|echt) KEEP=true ;; platz) GB=64 PLATTE=90G ;; esac
+case $ART in desktop) DESK=1 ;; kde|hyprland) DESK=1 ENV=$ART ;; neben|allein|voll|wache|echt) KEEP=true ;; platz) GB=64 PLATTE=90G ;; esac
 PKG=$(realpath dist/pxekvm)
 if [ "$ART" = echt ]; then
   BEHALTEN=/var/tmp/windows; rm -rf $BEHALTEN; mkdir -p $BEHALTEN
@@ -63,7 +64,7 @@ if $KEEP && [ "$ART" != echt ]; then # Platte wie nach einer Windows-Installatio
   head -c 1M /dev/urandom | dd of="${L}p3" bs=1M seek=5000 conv=notrunc status=none
   sync; ALT=$(sha256sum < "${L}p3"); losetup -d "$L"
   sfdisk -d disk.img | grep 'start=' | head -3 | sed 's/, name=.*//' > tabelle.alt
-  [ "$ART" != voll ] || GANZ=$(sha256sum < disk.img)
+  case $ART in voll|wache) ;; *) false ;; esac && GANZ=$(sha256sum < disk.img)
 fi
 head -c 64M /dev/zero | tr '\0' 'X' > zweite.img; SUM=$(sha256sum < zweite.img)
 Q=(-enable-kvm -cpu host -smp 4 -m "${MEM:-6144}" -display none -vga std -monitor "unix:$W/mon,server,nowait" -serial "file:$W/serial.log" -device qemu-xhci -device usb-tablet)
@@ -85,7 +86,9 @@ if [ "$KIND" = windows ] || [ "$ART" = echt ]; then
   Q+=(-drive file=disk.img,format=raw,if=none,id=d,discard=unmap -device "ide-hd,drive=d,bus=ide.0$I" -device "e1000e,netdev=n,mac=$MAC,bootindex=1")
 else
   Q+=(-device virtio-scsi-pci -drive file=disk.img,format=raw,if=none,id=d,discard=unmap -device scsi-hd,drive=d,bootindex=2
-    -drive file=zweite.img,if=none,id=z,format=raw -device scsi-hd,drive=z -device "virtio-net-pci,netdev=n,mac=$MAC,bootindex=1")
+    -device "virtio-net-pci,netdev=n,mac=$MAC,bootindex=1")
+  # Mit nur einer Platte verhalten sich manche Installer anders.
+  case $ART in allein|voll|wache) ;; *) Q+=(-drive file=zweite.img,if=none,id=z,format=raw -device scsi-hd,drive=z) ;; esac
 fi
 X=(); [ "$ART" != echt ] || X=(-no-reboot) # nach der Installation startet die VM unten neu, mit der Reihenfolge der Firmware
 qemu-system-x86_64 "${Q[@]}" -netdev "$NET" "${X[@]}" &
@@ -141,7 +144,7 @@ while :; do
   case $S in
     done) break ;;
     failed|cancelled)
-      if [ "$ART" = voll ] && grep -q 'nichts verändert' <<< "$J"; then
+      if [ -n "${GANZ:-}" ] && grep -q 'nichts verändert' <<< "$J"; then
         jq -r '.events[].text' <<< "$J"; sleep 60; kill $VM; wait $VM 2>/dev/null || true
         [ "$(sha256sum < disk.img)" = "$GANZ" ] || { log "Die Platte wurde trotzdem verändert"; exit 1; }
         log "Abbruch wie erwartet, Platte unverändert"; exit 0
@@ -200,7 +203,7 @@ if $KEEP; then
   sfdisk -d disk.img; sfdisk -d disk.img | grep 'start=' | head -3 | sed 's/, name=.*//' | diff tabelle.alt - || { log "Alte Partitionen wurden verändert"; exit 1; }
   L=$(losetup -Prf --show disk.img); udevadm settle; mount -o ro "${L}p1" esp
   [ "$ART" = echt ] || [ "$(sha256sum < "${L}p3")" = "$ALT" ] || { log "Die Datenpartition wurde verändert"; exit 1; }
-  find esp -type f; grep -q BCD esp/EFI/Microsoft/Boot/BCD || { log "Der Windows-Bootmanager fehlt"; exit 1; }
+  [ -s esp/EFI/Microsoft/Boot/BCD ] && [ -s esp/EFI/Microsoft/Boot/bootmgfw.efi ] || { log "Der Windows-Bootmanager fehlt"; exit 1; }
   umount esp; losetup -d "$L"
 fi
 [ -z "$ENV" ] || grep -qi "${ENV/kde/plasma}" <<< "$OUT" || { log "Oberfläche $ENV fehlt"; exit 1; }

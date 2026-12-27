@@ -9,6 +9,7 @@ var failReasons = map[string]string{
 	"platte": "Der größte freie Platz liegt nicht auf der gewählten Festplatte. Es wurde nichts verändert",
 	"leer":   "Im Rechner steckt noch eine Festplatte ohne Partitionen, sie könnte überschrieben werden. Es wurde nichts verändert. Zieh sie ab oder lege darauf eine Partition an",
 	"bios":   "Der Rechner ist nicht per UEFI gestartet. Ein vorhandenes System lässt sich nur unter UEFI behalten. Es wurde nichts verändert",
+	"weg":    "Der Installer wollte eine vorhandene Partition entfernen und wurde angehalten. Es wurde nichts verändert",
 	"disk":   "Keine passende Festplatte gefunden. Es wurde nichts verändert",
 }
 
@@ -42,6 +43,33 @@ done
 [ $G -ge ` + minFree + ` ] || abbruch platz
 [ $L -lt $G ] || abbruch leer
 [ -z "$W" ] || [ "$W" = "/dev/$D" ] || abbruch platte
+`
+
+// guardScript läuft im Debian-Installer unmittelbar bevor dieser die Aufteilung auf die Platte schreibt.
+// Fehlt darin eine Partition, die es vorher gab, hält es ihn an. Ist nämlich partman-auto/method gesetzt
+// und nur eine Platte da, ignoriert der Installer biggest_free und würde alles löschen.
+const guardScript = `#!/bin/sh
+. /lib/partman/lib/base.sh
+neu=" "; platten=" "
+for dev in $DEVICES/*; do
+  [ -d "$dev" ] || continue
+  cd $dev
+  platten="$platten$(cat device) "
+  open_dialog PARTITIONS
+  while { read_line num id size type fs path name; [ "$id" ]; }; do
+    [ "$fs" = free ] || neu="$neu${id%-*} "
+  done
+  close_dialog
+done
+for p in /sys/block/*/*/start; do
+  b=${p%/*/start}
+  case $platten in *" /dev/${b##*/} "*) ;; *) continue ;; esac
+  case $neu in *" $(($(cat $p) * 512)) "*) ;; *)
+    wget -q -O /dev/null "{{.Boot}}/failed?grund=weg"
+    while :; do sleep 60; done ;;
+  esac
+done
+exit 0
 `
 
 // cachyScript läuft im Live-System von CachyOS und startet dessen eigenen Installer ohne Rückfragen.

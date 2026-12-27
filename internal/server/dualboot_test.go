@@ -141,7 +141,7 @@ func TestKeepAnswerFiles(t *testing.T) {
 			if got := strings.Contains(o, "OS_PROBER=false"); got != keep {
 				t.Errorf("%s keep=%v: Startmenü %v", kind, keep, got)
 			}
-			if keep && (strings.Contains(o, "--all") || strings.Contains(o, "zerombr") || strings.Contains(o, "partman-auto/disk")) {
+			if keep && (strings.Contains(o, "--all") || strings.Contains(o, "zerombr") || strings.Contains(o, "partman-auto/disk") || strings.Contains(o, "partman-auto/method") || strings.Contains(o, "new_label")) {
 				t.Errorf("%s würde löschen:\n%s", kind, o)
 			}
 			if !strings.Contains(o, "abbruch") && !strings.Contains(o, "platz.sh") && keep {
