@@ -404,20 +404,28 @@ func httpURL(v string) error {
 	return nil
 }
 
-func (s *Server) imageRoutes(m *http.ServeMux) {
-	m.HandleFunc("GET /api/images", s.user(func(w http.ResponseWriter, r *http.Request) (any, error) {
-		rows, err := s.db.Query(`SELECT ` + imageCols + ` FROM images ORDER BY name`)
+func (s *Server) images() ([]*Image, error) {
+	rows, err := s.db.Query(`SELECT ` + imageCols + ` FROM images ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []*Image{}
+	for rows.Next() {
+		i, err := scanImage(rows)
 		if err != nil {
 			return nil, err
 		}
-		defer rows.Close()
-		out := []*Image{}
-		for rows.Next() {
-			i, err := scanImage(rows)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, i)
+		out = append(out, i)
+	}
+	return out, rows.Err()
+}
+
+func (s *Server) imageRoutes(m *http.ServeMux) {
+	m.HandleFunc("GET /api/images", s.user(func(w http.ResponseWriter, r *http.Request) (any, error) {
+		out, err := s.images()
+		if err != nil {
+			return nil, err
 		}
 		return map[string]any{"images": out, "catalog": catalog, "free": freeSpace(s.cfg.DataDir)}, nil
 	}))

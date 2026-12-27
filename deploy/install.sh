@@ -21,6 +21,9 @@ systemctl stop pxekvm-server 2>/dev/null || true
 install -m 755 bin/pxekvm-server /usr/local/bin/pxekvm-server
 rm -rf /usr/local/lib/pxekvm
 cp -r lib /usr/local/lib/pxekvm
+# Speichertest fürs Startmenü, ohne ihn fehlt dort nur dieser Eintrag
+(t=$(mktemp -d); chmod 755 "$t"; cd "$t"; apt-get download -qq memtest86+ >/dev/null 2>&1 && dpkg-deb -x memtest86+*.deb . \
+  && install -d /usr/local/lib/pxekvm/tools && for a in efi bin; do f=$(find boot -name "*x*64.$a" | head -1); [ -z "$f" ] || cp "$f" "/usr/local/lib/pxekvm/tools/memtest.$a"; done; rm -rf "$t") || true
 chown -R root:root /usr/local/lib/pxekvm
 chmod -R u=rwX,go=rX /usr/local/lib/pxekvm
 

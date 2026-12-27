@@ -52,6 +52,7 @@ melden() { curl -fsS --retry 5 "{{.Boot}}/$1" > /dev/null; }
 scheitern() { melden "failed$1"; echo; echo "Die Installation ist gescheitert. Eine Anmeldung ist mit Alt+F2 möglich."; exit 1; }
 echo; echo "PXE-KVM: CachyOS wird auf {{.P.Hostname}} installiert"
 systemctl start systemd-timesyncd pacman-init 2>/dev/null
+getent hosts cachyos.org > /dev/null || { rm -f /etc/resolv.conf; printf 'nameserver %s\n' $(ip -4 route | awk '/^default/ {print $3; exit}') 9.9.9.9 > /etc/resolv.conf; }
 D="{{.P.Disk}}"
 [ -n "$D" ] || D=$(lsblk -dnpo NAME,TYPE,RM,RO | awk '$2=="disk" && $3==0 && $4==0 && $1 !~ /zram|loop/ && !n++ {print $1}')
 [ -b "$D" ] || scheitern '?grund=disk'
@@ -94,5 +95,10 @@ systemctl reboot
 // CachyUnit ist der Dienst, der im Live-System das Installationsskript holt und startet.
 // Er wird als Zugangsdatum auf der Kernel-Zeile übergeben und braucht dort keine Anführungszeichen.
 func (v bootVars) CachyUnit() string {
-	return "[Service]\nExecStart=/usr/bin/bash -c 'until curl -fsS " + v.Boot + "/cachyos.sh -o /run/pxekvm.sh; do sleep 2; done; exec bash /run/pxekvm.sh'\n"
+	get := "curl -fsS -m 20 " + v.Boot + "/cachyos.sh -o /run/p.sh"
+	// Kommt der NetworkManager nach dem Start aus dem Netz nicht wieder hoch, holt dhcpcd die Adresse.
+	return "[Service]\nExecStart=/usr/bin/bash -c '" +
+		"for i in 1 2 3 4 5 6 7 8 9; do " + get + " && exec bash /run/p.sh; sleep 3; done; " +
+		"systemctl stop NetworkManager systemd-networkd; dhcpcd -4 -w -t 60; " +
+		"until " + get + "; do sleep 3; done; exec bash /run/p.sh'\n"
 }

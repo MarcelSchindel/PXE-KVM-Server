@@ -8,6 +8,7 @@
   <a href="#installation"><b>Installation</b></a> ·
   <a href="#installing-a-machine">Installing a machine</a> ·
   <a href="#dual-boot">Dual boot</a> ·
+  <a href="#on-your-phone">Phone</a> ·
   <a href="#building-a-kvm-box">KVM box</a> ·
   <a href="#what-has-been-tested">What has been tested</a> ·
   <a href="../../releases">Releases</a>
@@ -96,6 +97,14 @@ PXE-KVM checks the disk before it installs. If space is missing or the situation
 - Back up your data and the BitLocker key first.
 
 <br clear="right">
+
+## On your phone
+
+Open the address in Safari, tap **Share**, then **Add to Home Screen**. PXE-KVM then starts full screen like an app. In Chrome on Android, the menu item is also called "Add to Home screen".
+
+![Overview, console with key bar and installation on a phone](docs/images/phone.jpg)
+
+In the console, a tap is a click, holding is a right click, and two fingers scroll. The bar below has Ctrl, Alt, Esc, the F keys and the on-screen keyboard. To avoid the certificate warning, use your own certificate (see [Operation](#operation)).
 
 ## Building a KVM box
 
