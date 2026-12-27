@@ -40,7 +40,7 @@ const (
 var catalog = []catalogEntry{
 	{Key: "debian-13", Name: "Debian 13 (trixie)", Kind: "debian", Group: "auto", load: loadDebian, base: "https://deb.debian.org/debian/dists/trixie/main/installer-amd64/current/images"},
 	{Key: "debian-12", Name: "Debian 12 (bookworm)", Kind: "debian", Group: "auto", load: loadDebian, base: "https://deb.debian.org/debian/dists/bookworm/main/installer-amd64/current/images"},
-	{Key: "ubuntu-26.04", Name: "Ubuntu 26.04 LTS", Kind: "ubuntu", Group: "auto", load: loadUbuntu, base: "https://releases.ubuntu.com/26.04", Note: "braucht zum Installieren 6 GB RAM"},
+	{Key: "ubuntu-26.04", Name: "Ubuntu 26.04 LTS", Kind: "ubuntu", Group: "auto", load: loadUbuntu, base: "https://releases.ubuntu.com/26.04", Note: "braucht zum Installieren mindestens 6 GB RAM, besser 8"},
 	{Key: "ubuntu-24.04", Name: "Ubuntu 24.04 LTS", Kind: "ubuntu", Group: "auto", load: loadUbuntu, base: "https://releases.ubuntu.com/24.04", Note: "braucht zum Installieren mehr als 8 GB RAM, besser 26.04 nehmen"},
 	{Key: "fedora", Name: "Fedora", Kind: "kickstart", Group: "auto", load: loadFedora, base: "https://dl.fedoraproject.org/pub/fedora/linux/releases", Note: "neueste Version, braucht mindestens 4 GB RAM, mit Oberfläche mehr (geprüft mit 11 GB)"},
 	{Key: "almalinux-10", Name: "AlmaLinux 10", Kind: "kickstart", Group: "auto", load: loadEL, base: "https://repo.almalinux.org/almalinux/10", Note: "braucht mindestens 4 GB RAM und eine CPU ab etwa 2013"},
