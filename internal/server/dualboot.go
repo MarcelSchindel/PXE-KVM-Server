@@ -93,6 +93,7 @@ cat > /run/cachyos.json <<JSON
   "desktop": "{{.P.Env}}", "carry_network": false, "post_install": "/run/nachher.sh"
 }
 JSON
+umask 022 # sonst erbt das neue System die strengen Rechte und startet nicht richtig
 cachyos-installer --config /run/cachyos.json < /dev/tty1 || scheitern ''
 melden done
 echo; echo "Fertig, Neustart ..."
