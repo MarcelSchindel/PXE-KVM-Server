@@ -1,14 +1,20 @@
 #!/usr/bin/env bash
 # Echter Durchlauf auf einem Testrechner mit KVM (nicht auf einem produktiven System):
 # installiert das gebaute Paket, lädt eine Vorlage und installiert damit eine VM per PXE.
-#   sudo bash scripts/e2e.sh almalinux-9 [bios|uefi|ohnesb] [de|en] [desktop|neben|voll|platz|kde|hyprland]
+#   sudo bash scripts/e2e.sh almalinux-9 [bios|uefi|ohnesb] [de|en] [desktop|neben|voll|platz|echt|kde|hyprland]
 # neben = Dual-Boot in den freien Platz, voll = Dual-Boot ohne freien Platz, muss ohne Änderung abbrechen
 # platz = Windows bekommt 64 GB, der Rest der Platte bleibt frei
+# echt = installiert erst Windows Server 2022 mit 64 GB, dann die Vorlage daneben, und startet zuletzt Windows über das Menü
 # shellcheck disable=SC2054,SC2015
 set -euo pipefail
 KEY=$1 FW=${2:-bios} LANG_=${3:-de} ART=${4:-} DESK='' ENV='' KEEP=false GB=0 PLATTE=40G
-case $ART in desktop) DESK=1 ;; kde|hyprland) DESK=1 ENV=$ART ;; neben|voll) KEEP=true ;; platz) GB=64 PLATTE=90G ;; esac
+case $ART in desktop) DESK=1 ;; kde|hyprland) DESK=1 ENV=$ART ;; neben|voll|echt) KEEP=true ;; platz) GB=64 PLATTE=90G ;; esac
 PKG=$(realpath dist/pxekvm)
+if [ "$ART" = echt ]; then
+  BEHALTEN=/var/tmp/windows; rm -rf $BEHALTEN; mkdir -p $BEHALTEN
+  BEHALTEN=$BEHALTEN bash "$0" server-2022 uefi de platz
+  systemctl stop pxekvm-server; rm -rf /var/lib/pxekvm /etc/pxekvm
+fi
 W=/tmp/e2e; rm -rf $W; mkdir -p $W/shots; cd $W
 PW='Test-Passwort-1'
 log() { printf '%(%H:%M:%S)T  %s\n' -1 "$*"; }
@@ -43,8 +49,12 @@ P=$(jq -n --arg k "$(cat $W/key.pub)" --argjson e "$ED" --argjson d "$([ -n "$DE
 api POST "/machines/$ID/install" "$(jq -n --argjson i "$IMG" --argjson p "$P" '{imageId:$i,start:false,confirm:"pc1",params:$p}')"
 
 # Zweite Festplatte: Sie muss die Installation unverändert überstehen.
-qemu-img create -q -f raw disk.img $PLATTE
-if $KEEP; then # Platte wie nach einer Windows-Installation: ESP mit Windows-Bootmanager, MSR, Datenpartition
+if [ "$ART" = echt ]; then
+  mv /var/tmp/windows/disk.img disk.img
+  L=$(losetup -Prf --show disk.img); udevadm settle; mkdir -p esp; ALT=$(sha256sum < "${L}p3"); losetup -d "$L"
+  sfdisk -d disk.img | grep 'start=' | head -3 | sed 's/, name=.*//' > tabelle.alt
+else qemu-img create -q -f raw disk.img $PLATTE; fi
+if $KEEP && [ "$ART" != echt ]; then # Platte wie nach einer Windows-Installation: ESP mit Windows-Bootmanager, MSR, Datenpartition
   printf 'label: gpt\nsize=300M,type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B\nsize=16M,type=E3C9E316-0B5C-4DB8-817D-F92DF00215AE\n%stype=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7\n' "$([ "$ART" = voll ] || echo size=9G,)" | sfdisk -q disk.img
   L=$(losetup -Pf --show disk.img); udevadm settle
   mkfs.vfat -F32 "${L}p1" >/dev/null; mkdir -p esp; mount "${L}p1" esp
@@ -63,15 +73,16 @@ if [ "$FW" = bios ]; then
 else
   CODE=OVMF_CODE_4M.secboot.fd; VARS=OVMF_VARS_4M.ms.fd
   [ "$FW" = uefi ] || VARS=OVMF_VARS_4M.fd # Secure Boot aus
-  cp /usr/share/OVMF/$VARS vars.fd
+  cp /usr/share/OVMF/$VARS vars.fd; [ "$ART" != echt ] || cp /var/tmp/windows/vars.fd vars.fd
   Q+=(-machine "q35,smm=on" -global driver=cfi.pflash01,property=secure,value=on
     -drive if=pflash,format=raw,readonly=on,file="/usr/share/OVMF/$CODE" -drive if=pflash,format=raw,file=vars.fd)
   NET+=",tftp=/var/lib/pxekvm/tftp,bootfile=snponly-shim.efi"
-  mkdir tpm; swtpm socket --tpm2 --tpmstate dir=tpm --ctrl type=unixio,path=tpm/sock --daemon
+  mkdir tpm; [ "$ART" != echt ] || cp -r /var/tmp/windows/tpm/. tpm/; swtpm socket --tpm2 --tpmstate dir=tpm --ctrl type=unixio,path=tpm/sock --daemon
   Q+=(-chardev "socket,id=tpm,path=$W/tpm/sock" -tpmdev emulator,id=t,chardev=tpm -device tpm-crb,tpmdev=t)
 fi
-if [ "$KIND" = windows ]; then
-  Q+=(-drive file=disk.img,format=raw,if=none,id=d,discard=unmap -device ide-hd,drive=d,bus=ide.0,bootindex=2 -device "e1000e,netdev=n,mac=$MAC,bootindex=1")
+if [ "$KIND" = windows ] || [ "$ART" = echt ]; then
+  I=,bootindex=2; [ "$ART" != echt ] || I= # sonst startet die Firmware am Bootmenü vorbei immer Windows
+  Q+=(-drive file=disk.img,format=raw,if=none,id=d,discard=unmap -device "ide-hd,drive=d,bus=ide.0$I" -device "e1000e,netdev=n,mac=$MAC,bootindex=1")
 else
   Q+=(-device virtio-scsi-pci -drive file=disk.img,format=raw,if=none,id=d,discard=unmap -device scsi-hd,drive=d,bootindex=2
     -drive file=zweite.img,if=none,id=z,format=raw -device scsi-hd,drive=z -device "virtio-net-pci,netdev=n,mac=$MAC,bootindex=1")
@@ -120,7 +131,7 @@ while :; do
   if [ "$KIND" = live ] && [ "$S" = installing ] && [ -z "${LIVE:-}" ]; then LIVE=1; END=$((SECONDS + 300)); fi
   if [ "$KIND" = cachyos ] && [ "$S" = booting ] && [ $SECONDS -gt $((START + 540)) ]; then log "Der Installer startet nicht"; exit 1; fi
   [ $((n++ % 4)) -ne 0 ] || shot "$(printf '%04d' "$n")"
-  if [ "$ART" = platz ] && grep -q 'Neustart während' <<< "$J"; then # Aufteilung steht fest, der Rest dauert nur
+  if [ "$ART" = platz ] && [ -z "${BEHALTEN:-}" ] && grep -q 'Neustart während' <<< "$J"; then # Aufteilung steht fest, der Rest dauert nur
     sfdisk -l disk.img; sfdisk -F disk.img; G=$(sfdisk -J disk.img | jq '.partitiontable.partitions[2].size / 2097152')
     log "Windows-Partition: $G GB"; [ "$G" = 64 ] && exit 0; exit 1
   fi
@@ -144,7 +155,13 @@ while :; do
   sleep 15
 done
 jq -r '.events[].text' <<< "$J"
-[ "$KIND" != windows ] || { sleep 60; shot zuletzt; sfdisk -l disk.img; sfdisk -F disk.img; log "Windows ist installiert und angemeldet"; exit 0; }
+[ "$KIND" != windows ] || { sleep 60; shot zuletzt; sfdisk -l disk.img; sfdisk -F disk.img; log "Windows ist installiert und angemeldet"
+  if [ -n "${BEHALTEN:-}" ]; then
+    echo system_powerdown | socat - "unix-connect:$W/mon" >/dev/null; for _ in $(seq 40); do kill -0 $VM 2>/dev/null || break; sleep 5; done
+    kill -0 $VM 2>/dev/null && { shot aus; lesen shots/aus.png; log "Windows fährt nicht herunter, wird ausgeschaltet"; kill $VM; }
+    wait $VM 2>/dev/null || true; sleep 2; mv disk.img "$BEHALTEN/"; cp vars.fd "$BEHALTEN/"; cp -r tpm "$BEHALTEN/"; pkill swtpm || true
+  fi
+  exit 0; }
 
 log "Warte auf den Start von der Festplatte"
 for i in $(seq 1 36); do
@@ -157,13 +174,24 @@ shot zuletzt
 echo "$OUT"
 grep -qx pc1 <<< "$OUT" && grep -qx root <<< "$OUT" || { log "Hostname oder sudo stimmt nicht"; exit 1; }
 [ -z "$DESK" ] || grep -qx graphical.target <<< "$OUT"
+if [ "$ART" = echt ]; then # Windows über das Startmenü von Linux starten
+  ssh -i key -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR marcel@127.0.0.1 'cat > w.sh; echo Geheim-1234 | sudo -S -p "" sh w.sh' <<'SH' || true
+G=grub; C=/boot/grub/grub.cfg; [ -e $C ] || { G=grub2; C=/boot/grub2/grub.cfg; }
+if [ $G = grub ]; then sed -i 's/^GRUB_DEFAULT=.*/GRUB_DEFAULT=saved/' /etc/default/grub; update-grub; fi
+T=$(grep -o "menuentry 'Windows[^']*'" $C | head -1 | cut -d"'" -f2); echo "Menüeintrag: $T"
+$G-reboot "$T"; sync; systemctl reboot
+SH
+  W_OK=''; for i in $(seq 20); do sleep 20; shot "win$i"; lesen "shots/win$i.png" | tee text; ! grep -qiE 'Strg|Entf|Server-Manager|Anmeld|Papierkorb|Dashboard' text || { W_OK=1; break; }; done
+  [ -n "$W_OK" ] || { log "Windows startet nicht über das Menü"; exit 1; }
+  log "Windows startet über das Menü von Linux"
+fi
 kill $VM; wait $VM 2>/dev/null || true
 [ "$(sha256sum < zweite.img)" = "$SUM" ] || { log "Die zweite Festplatte wurde verändert"; exit 1; }
 if $KEEP; then
   grep -qi windows <<< "$OUT" || { log "Windows fehlt im Startmenü"; exit 1; }
   sfdisk -d disk.img; sfdisk -d disk.img | grep 'start=' | head -3 | sed 's/, name=.*//' | diff tabelle.alt - || { log "Alte Partitionen wurden verändert"; exit 1; }
   L=$(losetup -Prf --show disk.img); udevadm settle; mount -o ro "${L}p1" esp
-  [ "$(sha256sum < "${L}p3")" = "$ALT" ] || { log "Die Datenpartition wurde verändert"; exit 1; }
+  [ "$ART" = echt ] || [ "$(sha256sum < "${L}p3")" = "$ALT" ] || { log "Die Datenpartition wurde verändert"; exit 1; }
   find esp -type f; grep -q BCD esp/EFI/Microsoft/Boot/BCD || { log "Der Windows-Bootmanager fehlt"; exit 1; }
   umount esp; losetup -d "$L"
 fi
