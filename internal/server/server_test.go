@@ -533,3 +533,22 @@ func TestProvision(t *testing.T) {
 		t.Error("unerreichbares Proxmox nicht gemeldet")
 	}
 }
+
+func TestBootMenu(t *testing.T) {
+	e := setup(t)
+	e.s.db.Exec(`INSERT INTO images(name,kind,status,size,sha256,spec,created) VALUES('Mint $x || y','live','ready',1,'','{}',0)`)
+	m := e.s.bootMenu("pc1 ${foo}, kein Auftrag", "efi-x86_64")
+	for _, w := range []string{"choose --default local --timeout", "Mint x // y", ":live1\n", "item --key w warten", "&live=1 ||"} {
+		if !strings.Contains(m, w) {
+			t.Errorf("%q fehlt:\n%s", w, m)
+		}
+	}
+	for _, l := range regexp.MustCompile(`(?m)^item (?:--key \S+ )?([a-z0-9]+) `).FindAllStringSubmatch(m, -1) { // jeder Eintrag braucht sein Ziel
+		if !strings.Contains(m, "\n:"+l[1]+"\n") {
+			t.Errorf("Ziel %s fehlt", l[1])
+		}
+	}
+	if strings.Contains(m, "Speichertest") || strings.Contains(e.s.bootMenu("x", "efi-arm64"), "Mint") {
+		t.Error("Einträge ohne Datei oder für die falsche Architektur")
+	}
+}
