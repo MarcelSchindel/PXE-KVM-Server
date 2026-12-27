@@ -154,6 +154,9 @@ func TestKeepAnswerFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if x := string(b); strings.LastIndex(x, "umask 077") > strings.LastIndex(x, "umask 022") || strings.Index(x, "umask 022") > strings.Index(x, "cachyos-installer --config") {
+		t.Error("Der Installer darf die strengen Dateirechte nicht erben")
+	}
 	c := exec.Command("bash", "-n")
 	c.Stdin = strings.NewReader(string(b))
 	if out, err := c.CombinedOutput(); err != nil {
