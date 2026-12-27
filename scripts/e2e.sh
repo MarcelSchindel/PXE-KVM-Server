@@ -70,7 +70,7 @@ head -c 64M /dev/zero | tr '\0' 'X' > zweite.img; SUM=$(sha256sum < zweite.img)
 Q=(-enable-kvm -cpu host -smp 4 -m "${MEM:-6144}" -display none -vga std -monitor "unix:$W/mon,server,nowait" -serial "file:$W/serial.log" -device qemu-xhci -device usb-tablet)
 NET="user,id=n,hostfwd=tcp:127.0.0.1:2222-:22"
 if [ "$FW" = bios ]; then
-  NET+=",bootfile=http://$IP/start.ipxe"
+  NET+=",tftp=/var/lib/pxekvm/tftp,bootfile=undionly.kpxe"
 else
   CODE=OVMF_CODE_4M.secboot.fd; VARS=OVMF_VARS_4M.ms.fd
   [ "$FW" = uefi ] || VARS=OVMF_VARS_4M.fd # Secure Boot aus
@@ -192,7 +192,9 @@ if [ $G = grub ]; then sed -i 's/^GRUB_DEFAULT=.*/GRUB_DEFAULT=saved/' /etc/defa
 T=$(grep -o "menuentry 'Windows[^']*'" $C | head -1 | cut -d"'" -f2); echo "Menüeintrag: $T"
 $G-reboot "$T"; sync; systemctl reboot
 SH
-  W_OK=''; for i in $(seq 20); do sleep 20; shot "win$i"; lesen "shots/win$i.png" | tee text; ! grep -qiE 'Strg|Entf|Server-Manager|Anmeld|Papierkorb|Dashboard' text || { W_OK=1; break; }; done
+  W_OK=''; for i in $(seq 14); do sleep 20; shot "win$i"; lesen "shots/win$i.png" > text; grep -E "[a-zA-Z]{5}" text | head -4 || true; ! grep -qiE 'Strg|Entf|Server-Manager|Anmeld|Papierkorb|Dashboard' text || { W_OK=1; break; }; done
+  bild() { shot "$1"; echo "BILD $1 $(convert "shots/$1.png" -resize 480x -quality 45 jpg:- | base64 -w0)"; }
+  if [ -z "$W_OK" ]; then bild w1; echo 'sendkey ctrl-alt-delete' | socat - "unix-connect:$W/mon" >/dev/null; sleep 8; bild w2; fi
   [ -n "$W_OK" ] || { log "Windows startet nicht über das Menü"; exit 1; }
   log "Windows startet über das Menü von Linux"
 fi
