@@ -1,13 +1,22 @@
 import qrcode from 'qrcode-generator'
 import { type FormEvent, useEffect, useState } from 'react'
 import { api, attempt, fmtTime, msg, type User, useLive } from '../api'
-import { Confirm, Dialog } from '../ui'
+import { Confirm, Dialog, navigate } from '../ui'
 
 export function Settings({ user, reload, version }: { user: User; reload: () => void; version: string }) {
   const admin = user.role === 'admin'
-  return <div className="page narrow"><header><h1>Einstellungen</h1></header>
-    {admin && <><Pxe /><Proxmox /></>}<Account user={user} reload={reload} />{admin && <><Users me={user} /><Audit /></>}
+  return <div className="page narrow"><header><h1>Einstellungen</h1><button onClick={async () => { await api('POST', '/logout').catch(() => {}); navigate('/'); reload() }}>Abmelden</button></header>
+    {admin && <><Pxe /><Proxmox /></>}<Phone /><Account user={user} reload={reload} />{admin && <><Users me={user} /><Audit /></>}
     <p className="muted">PXE-KVM {version}</p></div>
+}
+
+const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
+
+function Phone() {
+  if (standalone) return null
+  return <section><h2>Als App auf dem Handy</h2>
+    <p><b>iPhone und iPad:</b> Diese Seite in Safari öffnen, auf „Teilen“ und dann auf „Zum Home-Bildschirm“ tippen. <b>Android:</b> im Menü von Chrome „Zum Startbildschirm hinzufügen“ wählen.</p>
+    <p className="muted">Warnt das Handy vor dem Zertifikat, hinterlege auf dem Server ein eigenes, dem dein Handy vertraut. Wie das geht, steht in der Anleitung unter „Betrieb“.</p></section>
 }
 
 type PxeInfo = { enabled: boolean; iface: string; ifaces: { name: string; net: string; ip: string }[]; active: boolean; error: string; log: string[]; host: string; uefiFile: string; biosFile: string }

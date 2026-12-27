@@ -83,6 +83,12 @@ ende() {
   local rc=$?
   if [ $rc -ne 0 ]; then # Bildschirm als Text ins Protokoll
     shot ende
+    if [ "$KIND" = cachyos ]; then # auf Konsole 3 nachsehen, das Live-System hat kein root-Kennwort
+      taste() { echo "sendkey $1" | socat - "unix-connect:$W/mon" >/dev/null 2>&1; sleep 0.15; }
+      tippe() { local i c; for ((i = 0; i < ${#1}; i++)); do c=${1:i:1}; case $c in ' ') c=spc ;; -) c=minus ;; /) c=slash ;; .) c=dot ;; ';') c=semicolon ;; esac; taste "$c"; done; taste ret; sleep 4; }
+      taste ctrl-alt-f3; sleep 3; tippe root; tippe 'clear;cat /proc/cmdline;systemctl --no-pager status pxekvm'; shot zz1
+      tippe 'clear;tail -n 40 /run/pxekvm.log'; shot zz2
+    fi
     n=4; [ "$KIND" != windows ] || n=12
     for f in $(find shots -name '*.png' | sort | tail -$n); do
       cmp -s "$f" vorher.png && continue; cp "$f" vorher.png # gleiche Bilder nur einmal
@@ -97,12 +103,13 @@ ende() {
 trap ende EXIT
 shot() { echo "screendump $W/shots/$1.ppm" | socat - "unix-connect:$W/mon" >/dev/null 2>&1 && sleep 1 && convert "$W/shots/$1.ppm" "$W/shots/$1.png" 2>/dev/null && rm -f "$W/shots/$1.ppm" || true; }
 
-n=0 END=$((SECONDS + ${MAXMIN:-60} * 60))
+n=0 START=$SECONDS END=$((SECONDS + ${MAXMIN:-60} * 60))
 while :; do
   J=$(api GET /machines | jq -c "(.machines? // .)[] | select(.id==$ID) | .job")
   S=$(jq -r .status <<< "$J")
   [ "$S" = "${LAST:-}" ] || { log "Auftrag: $S"; LAST=$S; }
   if [ "$KIND" = live ] && [ "$S" = installing ] && [ -z "${LIVE:-}" ]; then LIVE=1; END=$((SECONDS + 300)); fi
+  if [ "$KIND" = cachyos ] && [ "$S" = booting ] && [ $SECONDS -gt $((START + 720)) ]; then log "Der Installer startet nicht"; exit 1; fi
   [ $((n++ % 4)) -ne 0 ] || shot "$(printf '%04d' "$n")"
   B=$(find shots -name '*.png' | sort | tail -1)
   if [ "$KIND" = windows ] && [ -n "$B" ] && lesen "$B" | grep -q 'Setup wurde beendet'; then lesen "$B"; log "Das Windows-Setup ist gescheitert"; exit 1; fi

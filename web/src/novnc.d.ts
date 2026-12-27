@@ -3,5 +3,6 @@ declare module '@novnc/novnc' {
     constructor(target: HTMLElement, url: string, options?: { credentials?: { username: string; password: string; target: string }; wsProtocols?: string[] })
     scaleViewport: boolean; background: string; qualityLevel: number; compressionLevel: number; focusOnClick: boolean
     focus(): void; disconnect(): void; sendCtrlAltDel(): void
+    sendKey(keysym: number, code: string | null, down?: boolean): void
   }
 }

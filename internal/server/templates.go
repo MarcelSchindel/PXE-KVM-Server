@@ -57,7 +57,7 @@ reboot
 `,
 	"cachyos": `#!ipxe
 echo PXE-KVM: {{.Name}}, CachyOS wird geladen
-kernel {{.Files}}/vmlinuz initrd=initrd archisobasedir=arch archiso_http_srv={{.Files}}/iso/ ip=dhcp net.ifnames=0 BOOTIF=01-${netX/mac:hexhyp} cms_verify=n cow_spacesize=10G module_blacklist=pcspkr{{if ne .P.Env "live"}} systemd.run_success_action=none systemd.run_failure_action=none "systemd.run=/usr/bin/bash -c 'systemctl start NetworkManager; until curl -fsS {{.Boot}}/cachyos.sh -o /run/pxekvm.sh; do sleep 2; done; exec bash /run/pxekvm.sh'"{{end}} || goto fail
+kernel {{.Files}}/vmlinuz initrd=initrd archisobasedir=arch archiso_http_srv={{.Files}}/iso/ ip=dhcp net.ifnames=0 BOOTIF=01-${netX/mac:hexhyp} cms_verify=n cow_spacesize=10G module_blacklist=pcspkr{{if ne .P.Env "live"}} systemd.unit=multi-user.target systemd.wants=pxekvm.service systemd.set_credential_binary=systemd.extra-unit.pxekvm.service:{{b64 .CachyUnit}}{{end}} || goto fail
 initrd --name initrd {{.Files}}/initrd || goto fail
 boot || goto fail
 :fail

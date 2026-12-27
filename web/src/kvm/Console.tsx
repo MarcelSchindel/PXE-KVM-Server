@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, attempt, type ImageList, type Machine, toast, useLive } from '../api'
 import { Confirm, Dialog, Menu } from '../ui'
 import { HID, type Layout, strokes } from './keymap'
+import { TouchKeys, touch } from './TouchKeys'
 import { KvmLink, type LinkState, type Stats } from './link'
 
 const combos: [string, number[]][] = [
@@ -24,6 +25,7 @@ export function KvmConsole({ m, admin }: { m: Machine; admin: boolean }) {
   const [showStats, setShowStats] = useState(() => read('stats') === '1')
   const [cursor, setCursor] = useState(() => read('cursor') !== '0')
   const [dialog, setDialog] = useState<'' | 'paste' | 'media' | 'off' | 'reset'>('')
+  const queue = useRef<Promise<unknown>>(Promise.resolve())
   const online = !!m.agent, a = m.agent
   const closeDialog = () => { setDialog(''); setTimeout(() => stage.current?.focus()) }
 
@@ -74,8 +76,42 @@ export function KvmConsole({ m, admin }: { m: Machine; admin: boolean }) {
       if (wait <= 0) flush(); else pending = window.setTimeout(flush, wait)
     }
     const mask = (b: number) => (b & 1) | (b & 2) | (b & 4) | (b & 8) | (b & 16)
+    // Finger: tippen = Klick, halten = Rechtsklick, ziehen = mit gedrückter Taste ziehen, zwei Finger = scrollen.
+    const fingers = new Map<number, { x: number; y: number }>()
+    let mode: '' | 'wait' | 'drag' | 'scroll' | 'done' = '', hold = 0, from = { clientX: 0, clientY: 0 }, scrolled = 0
+    const click = (b: number, at: { clientX: number; clientY: number }) => { link.current?.buttons(b, ...where(at)); link.current?.buttons(0, ...where(at)) }
+    const finger = (e: PointerEvent) => {
+      e.preventDefault()
+      const old = fingers.get(e.pointerId)
+      if (e.type === 'pointerdown') {
+        el.setPointerCapture(e.pointerId)
+        fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+        clearTimeout(hold)
+        if (fingers.size > 1) { if (mode === 'drag') link.current?.buttons(0, ...where(e)); mode = 'scroll'; scrolled = 0; return }
+        mode = 'wait'; from = { clientX: e.clientX, clientY: e.clientY }
+        link.current?.move(...where(e))
+        hold = window.setTimeout(() => { if (mode === 'wait') { mode = 'done'; click(2, from) } }, 550)
+      } else if (e.type === 'pointermove') {
+        if (!old) return
+        fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+        if (mode === 'scroll') {
+          scrolled += (e.clientY - old.y) / fingers.size
+          const n = Math.trunc(scrolled / 24)
+          if (n) { scrolled -= n * 24; link.current?.wheel(n) }
+          return
+        }
+        if (mode === 'wait' && Math.hypot(e.clientX - from.clientX, e.clientY - from.clientY) > 10) { clearTimeout(hold); mode = 'drag'; link.current?.buttons(1, ...where(from)) }
+        if (mode === 'drag') move(e)
+      } else if (old) {
+        fingers.delete(e.pointerId); clearTimeout(hold)
+        if (mode === 'wait' && e.type === 'pointerup') click(1, from)
+        if (mode === 'drag') link.current?.buttons(0, ...where(e))
+        if (mode !== 'scroll' || !fingers.size) mode = fingers.size ? 'done' : ''
+      }
+    }
     const button = (e: PointerEvent) => {
       if ((e.target as HTMLElement).closest('button')) return // Bedienelemente über dem Bild
+      if (e.pointerType === 'touch') { finger(e); return }
       e.preventDefault()
       if (e.type === 'pointerdown') { el.focus({ preventScroll: true }); if (!locked()) el.setPointerCapture(e.pointerId) }
       if (locked()) { flush(); link.current?.buttonsRel(mask(e.buttons)) } else link.current?.buttons(mask(e.buttons), ...where(e))
@@ -113,12 +149,13 @@ export function KvmConsole({ m, admin }: { m: Machine; admin: boolean }) {
     const noMenu = (e: Event) => e.preventDefault()
     const hidden = () => { if (document.hidden) release() }
     const moveEvt = 'onpointerrawupdate' in window ? 'pointerrawupdate' : 'pointermove'
-    const raw = (e: Event) => move(e as PointerEvent)
+    const raw = (e: Event) => { if ((e as PointerEvent).pointerType !== 'touch') move(e as PointerEvent) }
     if (moveEvt === 'pointerrawupdate') el.addEventListener('pointerrawupdate', raw)
-    const chorded = (e: PointerEvent) => { if (moveEvt === 'pointermove') onMove(e); else if (e.button >= 0) button(e) }
+    const chorded = (e: PointerEvent) => { if (e.pointerType === 'touch') finger(e); else if (moveEvt === 'pointermove') onMove(e); else if (e.button >= 0) button(e) }
     el.addEventListener('pointermove', chorded)
     el.addEventListener('pointerdown', button)
     el.addEventListener('pointerup', button)
+    el.addEventListener('pointercancel', button)
     el.addEventListener('wheel', onWheel, { passive: false })
     el.addEventListener('keydown', onKey)
     el.addEventListener('keyup', onKey)
@@ -128,11 +165,12 @@ export function KvmConsole({ m, admin }: { m: Machine; admin: boolean }) {
     document.addEventListener('pointerlockchange', onLock)
     document.addEventListener('visibilitychange', hidden)
     return () => {
-      clearTimeout(pending)
+      clearTimeout(pending); clearTimeout(hold)
       el.removeEventListener('pointerrawupdate', raw)
       el.removeEventListener('pointermove', chorded)
       el.removeEventListener('pointerdown', button)
       el.removeEventListener('pointerup', button)
+      el.removeEventListener('pointercancel', button)
       el.removeEventListener('wheel', onWheel)
       el.removeEventListener('keydown', onKey)
       el.removeEventListener('keyup', onKey)
@@ -144,7 +182,8 @@ export function KvmConsole({ m, admin }: { m: Machine; admin: boolean }) {
     }
   }, [admin, where])
 
-  const send = (k: number[]) => { link.current?.tap(k); stage.current?.focus() }
+  const send = (k: number[]) => { queue.current = queue.current.then(() => link.current?.tap(k)); if (!touch) stage.current?.focus() }
+  const type = (c: string, mods: string[]) => strokes(c, (read('layout') as Layout) || 'de').out.forEach(s => send([...mods.map(x => HID[x]), ...s.mods, s.key]))
   const power = (action: string, text: string) => attempt(() => api('POST', `/machines/${m.id}/power`, { action }), text)
   const full = async () => {
     if (document.fullscreenElement) { kbd()?.unlock?.(); await document.exitFullscreen(); return }
@@ -185,7 +224,7 @@ export function KvmConsole({ m, admin }: { m: Machine; admin: boolean }) {
         </>}
         <span className="grow" />
         <button aria-pressed={showStats} onClick={() => { setShowStats(!showStats); save('stats', showStats ? '0' : '1') }}>Messwerte</button>
-        <button className="primary" onClick={full}>Vollbild</button>
+        {document.fullscreenEnabled && <button className="primary" onClick={full}>Vollbild</button>}
       </div>
       <div ref={stage} className={'stage' + (focus ? ' active' : '') + (cursor ? '' : ' nocursor')} tabIndex={0} aria-label={`Bildschirm von ${m.name}`} data-state={state}>
         <video ref={video} muted autoPlay playsInline disablePictureInPicture />
@@ -202,8 +241,9 @@ export function KvmConsole({ m, admin }: { m: Machine; admin: boolean }) {
           <div><dt>Verlorene Pakete</dt><dd>{stats.lost}</dd></div>
         </dl>}
       </div>
+      {touch && admin && <TouchKeys onKey={(c, mods) => send([...mods.map(x => HID[x]), HID[c]])} onChar={type} />}
       <p className="hint">
-        {!admin ? 'Nur ansehen: Dein Konto darf keine Eingaben machen.' : rel ? 'Die Maus ist eingefangen. Esc gibt sie frei.' : focus ? 'Tastatur und Maus gehen an den Zielrechner.' : 'Ins Bild klicken, um Tastatur und Maus zu übernehmen.'}
+        {!admin ? 'Nur ansehen: Dein Konto darf keine Eingaben machen.' : rel ? 'Die Maus ist eingefangen. Esc gibt sie frei.' : focus ? 'Tastatur und Maus gehen an den Zielrechner.' : touch ? 'Tippen klickt, halten ist Rechtsklick, zwei Finger scrollen.' : 'Ins Bild klicken, um Tastatur und Maus zu übernehmen.'}
         {a && !a.usb && !off && ' Der Zielrechner hat die USB-Eingabe noch nicht erkannt.'}
         {a?.error && <span className="bad"> {a.error}</span>}
       </p>

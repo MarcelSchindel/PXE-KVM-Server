@@ -13,6 +13,7 @@ export function MachinePage({ m, admin, path }: { m: Machine; admin: boolean; pa
   const tabs = [m.console !== 'none' && ['konsole', 'Konsole'], admin && !m.demo && ['terminal', 'Terminal'], ['installation', 'Installation'], admin && ['bearbeiten', 'Bearbeiten']].filter(Boolean) as string[][]
   return <div className={'machine ' + tab}>
     <header>
+      <Link to="/" className="back"><svg width="10" height="16" aria-hidden><path d="M8.5 1.5L2 8l6.5 6.5" fill="none" stroke="currentColor" strokeWidth="2" /></svg>Rechner</Link>
       <h1><Dot kind={machineDot(m)} />{m.name}</h1><span className="state">{machineState(m)}</span>
       <nav aria-label="Ansicht">{tabs.map(([k, n]) => <Link key={k} to={`/rechner/${m.id}/${k}`} current={tab === k}>{n}</Link>)}</nav>
     </header>

@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/xml"
 	"fmt"
 	"io"
@@ -276,6 +277,7 @@ func (s *Server) vars(m *Machine, j *Job, img *Image) bootVars {
 }
 
 var tplFuncs = template.FuncMap{
+	"b64": func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) },
 	"xml": func(s string) string { var b bytes.Buffer; xml.EscapeText(&b, []byte(s)); return b.String() },
 }
 

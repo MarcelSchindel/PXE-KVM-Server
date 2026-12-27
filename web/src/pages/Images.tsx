@@ -23,7 +23,7 @@ export function Images({ admin }: { admin: boolean }) {
       <input ref={file} type="file" accept=".iso,.img" hidden onChange={e => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = '' }} /></header>
     {error && <p className="bad">{error}</p>}
     {data && !data.images.length && <p>Noch keine Images. Lade unten eine fertige Vorlage oder ein eigenes ISO hoch.</p>}
-    {!!data?.images.length && <table className="list"><thead><tr><th>Name</th><th>Verwendung</th><th>Größe</th><th /></tr></thead><tbody>
+    {!!data?.images.length && <table className="list cards"><thead><tr><th>Name</th><th>Verwendung</th><th>Größe</th><th /></tr></thead><tbody>
       {data.images.map(i => <tr key={i.id}><td>{i.name}</td>
         <td>{i.status === 'ready' ? kinds[i.kind] : i.status === 'error' ? <span className="bad">{i.error}</span> : i.status === 'preparing' ? 'Wird vorbereitet …' : <><progress value={i.progress} /> {Math.round(i.progress * 100)} %</>}</td>
         <td className="num">{i.size ? fmtSize(i.size) : ''}</td><td>{admin && (i.status === 'ready' || i.status === 'error') && <button onClick={() => setDel(i)}>Löschen</button>}</td></tr>)}</tbody></table>}

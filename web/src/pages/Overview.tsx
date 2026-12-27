@@ -24,13 +24,13 @@ export function Overview({ machines, admin, error }: { machines: Machine[] | nul
       <p>Mit dem simulierten Rechner kannst du die Konsole sofort ausprobieren, ganz ohne KVM-Box.</p>
       {admin && <button onClick={demo}>Simulierten Rechner anlegen</button>}
     </section>}
-    {!!machines?.length && <table className="list"><thead><tr><th>Name</th><th>Zustand</th><th>MAC-Adresse</th><th>Zuletzt per Netzwerk gestartet</th></tr></thead>
+    {!!machines?.length && <table className="list cards machines-list"><thead><tr><th>Name</th><th>Zustand</th><th>MAC-Adresse</th><th>Zuletzt per Netzwerk gestartet</th></tr></thead>
       <tbody>{machines.map(m => <tr key={m.id}><td><Link to={`/rechner/${m.id}`}><Dot kind={machineDot(m)} />{m.name}</Link></td><td>{machineState(m)}</td>
         <td className="num">{m.mac || 'nicht hinterlegt'}</td><td className="num">{m.lastSeen ? `${fmtTime(m.lastSeen)}, ${m.ip}` : 'noch nie'}</td></tr>)}</tbody></table>}
     {admin && !!machines?.length && !machines.some(m => m.demo) && <p><button className="link" onClick={demo}>Simulierten Rechner zum Ausprobieren anlegen</button></p>}
     {!!found?.length && <section><h2>Im Netzwerk entdeckt</h2>
       <p>Diese Rechner haben per Netzwerk gestartet, sind aber noch nicht angelegt. Ohne Freigabe starten sie normal von ihrer Festplatte. Mit der Taste W wartet ein Rechner beim Netzwerk-Start auf deine Freigabe.</p>
-      <table className="list"><thead><tr><th>MAC-Adresse</th><th>Gerät</th><th>Adresse</th><th>Gesehen</th><th /></tr></thead>
+      <table className="list cards"><thead><tr><th>MAC-Adresse</th><th>Gerät</th><th>Adresse</th><th>Gesehen</th><th /></tr></thead>
         <tbody>{found.map(f => <tr key={f.mac}><td className="num">{f.mac}</td><td>{[f.vendor, f.product].filter(Boolean).join(' ') || 'unbekannt'}</td><td className="num">{f.ip}</td><td className="num">{f.waiting ? <strong className="wait">wartet auf Freigabe</strong> : fmtTime(f.seen)}</td>
           <td>{admin && <div className="row"><button className={f.waiting ? 'primary' : ''} onClick={() => setInst(f)}>Installieren</button><button onClick={() => setAdd({ mac: f.mac })}>Anlegen</button></div>}</td></tr>)}</tbody></table></section>}
     {inst && <InstallDialog found={inst} close={() => setInst(null)} />}
