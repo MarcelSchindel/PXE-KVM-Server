@@ -64,7 +64,7 @@ The script creates the VM, installs Debian and PXE-KVM, sets up your account, co
 | Template | Installation |
 |---|---|
 | Debian, Ubuntu, Fedora, AlmaLinux, Rocky Linux, CentOS Stream, Kali | unattended, with a desktop if you like |
-| CachyOS | unattended, with KDE Plasma or Hyprland (still being tested) |
+| CachyOS | unattended, with KDE Plasma or Hyprland |
 | Windows 11 Enterprise, Windows Server 2025, 2022 and 2019 | unattended, official evaluation versions (90 or 180 days) in German or English |
 | Linux Mint, Arch Linux | boots as a live system, you install on the console |
 | your own Windows and Linux images | upload them or load them from an address |
@@ -96,7 +96,7 @@ Machines without a job show this menu for five seconds when they boot from the n
 
 **Empty machine:** install Windows first and fill in "Platz für Windows" (space for Windows). Then install Linux into the rest as described above.
 
-PXE-KVM checks the disk before it installs. If space is missing or the situation is unclear, it stops without changing anything.
+PXE-KVM checks the disk before it installs. If space is missing or the situation is unclear, it stops without changing anything. Even so, back up first.
 
 - Works with Debian, Kali, Ubuntu, Fedora, AlmaLinux, Rocky Linux and CentOS Stream, UEFI only.
 - CachyOS only by hand: choose "Selbst auswählen (Live-System)".
@@ -138,18 +138,19 @@ The box needs a 64-bit Debian (for RK3588, the manufacturer's image) and a USB p
 | Area | Status |
 |---|---|
 | Setup script, PXE boot, Debian installation | in use on a real Proxmox VE 9.3 |
-| Installation with the real images in test VMs, UEFI with Secure Boot | Debian 13, Ubuntu 26.04, Fedora 45, AlmaLinux 9, Rocky Linux 10, Windows 11 Enterprise, Windows Server 2022 |
-| the same without Secure Boot | Kali |
+| Installation in test VMs, UEFI with Secure Boot | Debian 12 and 13, Ubuntu 24.04 and 26.04, Fedora 45 (also with a desktop), AlmaLinux 9 and 10, Rocky Linux 9 and 10, CentOS Stream 10, Windows 11 Enterprise and LTSC, Windows Server 2019, 2022 and 2025 |
+| the same without Secure Boot | Kali, CachyOS with KDE and with Hyprland (KDE also with legacy BIOS) |
 | Live boot | Linux Mint, Arch Linux |
-| Dual boot next to a mock Windows disk | Debian 13, Ubuntu 26.04, AlmaLinux 9 |
+| Dual boot next to a real Windows Server 2022 in test VMs, Windows still starts from the menu afterwards | Debian 13, Ubuntu 26.04, Fedora 45, AlmaLinux 9 |
+| Dual boot next to a mock Windows disk | also Debian 12, Ubuntu 24.04, Kali, Rocky Linux 10 |
+| No free space or wrong partitioning | installation stops, the disk stays unchanged |
 | Boot menu | UEFI and BIOS in test VMs, not on real hardware yet |
 | Console in the browser (simulated machine) | 720p60, median 21 ms from picture to display on the same computer |
+| Phone view | in a simulated phone, not on a real iPhone yet |
 | Login, permissions, jobs, Proxmox API, SSH | automated tests, Proxmox against a mock |
-| CachyOS, fixed size for Windows | being tested right now |
-| Remaining templates | download addresses checked, installation not tested individually |
-| KVM box on real hardware, dual boot next to a real Windows | not tested yet |
+| KVM box on real hardware, dual boot on a physical machine | not tested yet |
 
-Known: Ubuntu 24.04 got stuck while loading with 8 GB of RAM, Fedora with a desktop got stuck when the installer started.
+Ubuntu 24.04 and Fedora with a desktop ran with 11 GB of RAM. With 8 GB, Ubuntu 24.04 got stuck while loading.
 
 ## Operation
 
