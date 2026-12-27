@@ -112,6 +112,10 @@ while :; do
   if [ "$KIND" = live ] && [ "$S" = installing ] && [ -z "${LIVE:-}" ]; then LIVE=1; END=$((SECONDS + 300)); fi
   if [ "$KIND" = cachyos ] && [ "$S" = booting ] && [ $SECONDS -gt $((START + 540)) ]; then log "Der Installer startet nicht"; exit 1; fi
   [ $((n++ % 4)) -ne 0 ] || shot "$(printf '%04d' "$n")"
+  if [ "$ART" = platz ] && grep -q 'Neustart während' <<< "$J"; then # Aufteilung steht fest, der Rest dauert nur
+    sfdisk -l disk.img; sfdisk -F disk.img; G=$(sfdisk -J disk.img | jq '.partitiontable.partitions[2].size / 2097152')
+    log "Windows-Partition: $G GB"; [ "$G" = 64 ] && exit 0; exit 1
+  fi
   B=$(find shots -name '*.png' | sort | tail -1)
   if [ "$KIND" = windows ] && [ -n "$B" ] && lesen "$B" | grep -q 'Setup wurde beendet'; then lesen "$B"; log "Das Windows-Setup ist gescheitert"; exit 1; fi
   case $S in
