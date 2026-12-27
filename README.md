@@ -69,6 +69,12 @@ The script creates the VM, installs Debian and PXE-KVM, sets up your account, co
 | Linux Mint, Arch Linux | boots as a live system, you install on the console |
 | your own Windows and Linux images | upload them or load them from an address |
 
+### Boot menu
+
+![Boot menu with live systems and tools](docs/images/boot-menu.png)
+
+Machines without a job show this menu for five seconds when they boot from the network, then start from their own disk. Live systems you have downloaded, the memory test, device info and the iPXE shell start right from here. Installations always need approval in the browser. The memory test only works without Secure Boot.
+
 > [!WARNING]
 > Without dual boot, an installation erases the entire selected disk. If the machine has more than one, enter the right one or unplug the others.
 
@@ -135,10 +141,11 @@ The box needs a 64-bit Debian (for RK3588, the manufacturer's image) and a USB p
 | Installation with the real images in test VMs, UEFI with Secure Boot | Debian 13, Ubuntu 26.04, Fedora 45, AlmaLinux 9, Rocky Linux 10, Windows 11 Enterprise, Windows Server 2022 |
 | the same without Secure Boot | Kali |
 | Live boot | Linux Mint, Arch Linux |
-| Dual boot next to a mock Windows disk | Debian 13, AlmaLinux 9 |
+| Dual boot next to a mock Windows disk | Debian 13, Ubuntu 26.04, AlmaLinux 9 |
+| Boot menu | UEFI and BIOS in test VMs, not on real hardware yet |
 | Console in the browser (simulated machine) | 720p60, median 21 ms from picture to display on the same computer |
 | Login, permissions, jobs, Proxmox API, SSH | automated tests, Proxmox against a mock |
-| CachyOS, dual boot with Ubuntu, fixed size for Windows | being tested right now |
+| CachyOS, fixed size for Windows | being tested right now |
 | Remaining templates | download addresses checked, installation not tested individually |
 | KVM box on real hardware, dual boot next to a real Windows | not tested yet |
 
@@ -171,7 +178,7 @@ A release is made under *Actions, Release, Run workflow* with a version number s
 
 ## License
 
-[MIT](LICENSE). Included third-party parts keep their own licenses: [iPXE](https://ipxe.org) and [wimboot](https://github.com/ipxe/wimboot) (GPL), Archivo (OFL). The Go and npm packages are listed in `go.mod` and `web/package.json`.
+[MIT](LICENSE). Included third-party parts keep their own licenses: [iPXE](https://ipxe.org) and [wimboot](https://github.com/ipxe/wimboot) (GPL), Archivo (OFL). The memory test [Memtest86+](https://memtest.org) (GPL) comes from the Debian archive during installation. The Go and npm packages are listed in `go.mod` and `web/package.json`.
 
 ---
 

@@ -69,6 +69,12 @@ Das Skript legt die VM an, installiert Debian und PXE-KVM, legt dein Konto an, b
 | Linux Mint, Arch Linux | startet als Live-System, Installation auf der Konsole |
 | eigene Windows- und Linux-Images | hochladen oder von einer Adresse laden |
 
+### Startmenü
+
+![Startmenü mit Live-Systemen und Werkzeugen](docs/images/boot-menu.png)
+
+Rechner ohne Auftrag zeigen beim Netzwerk-Start fünf Sekunden lang dieses Menü und starten dann von der Festplatte. Geladene Live-Systeme, Speichertest, Geräteinfos und iPXE-Konsole gehen direkt von hier, Installationen nur mit Freigabe im Browser. Den Speichertest gibt es nur ohne Secure Boot.
+
 > [!WARNING]
 > Ohne Dual-Boot löscht eine Installation die ganze gewählte Festplatte. Hat der Rechner mehrere, gib die richtige an oder zieh die anderen ab.
 
@@ -135,10 +141,11 @@ Die Box braucht ein 64-Bit-Debian (beim RK3588 das Image des Herstellers) und f�
 | Installation mit den echten Images in Test-VMs, UEFI mit Secure Boot | Debian 13, Ubuntu 26.04, Fedora 45, AlmaLinux 9, Rocky Linux 10, Windows 11 Enterprise, Windows Server 2022 |
 | dasselbe ohne Secure Boot | Kali |
 | Live-Start | Linux Mint, Arch Linux |
-| Dual-Boot neben einer nachgebildeten Windows-Platte | Debian 13, AlmaLinux 9 |
+| Dual-Boot neben einer nachgebildeten Windows-Platte | Debian 13, Ubuntu 26.04, AlmaLinux 9 |
+| Startmenü | UEFI und BIOS in Test-VMs, auf echter Hardware noch nicht |
 | Konsole im Browser (simulierter Rechner) | 720p60, Median 21 ms vom Bild bis zur Anzeige auf demselben Rechner |
 | Anmeldung, Rechte, Aufträge, Proxmox-Schnittstelle, SSH | automatische Tests, Proxmox gegen eine Nachbildung |
-| CachyOS, Dual-Boot mit Ubuntu, feste Größe für Windows | wird gerade getestet |
+| CachyOS, feste Größe für Windows | wird gerade getestet |
 | übrige Vorlagen | Download-Adressen geprüft, Installation nicht einzeln getestet |
 | KVM-Box auf echter Hardware, Dual-Boot neben einem echten Windows | noch nicht getestet |
 
@@ -171,7 +178,7 @@ Ein Release entsteht unter *Actions, Release, Run workflow* mit einer Versionsnu
 
 ## Lizenz
 
-[MIT](LICENSE). Enthaltene fremde Teile behalten ihre eigenen Lizenzen: [iPXE](https://ipxe.org) und [wimboot](https://github.com/ipxe/wimboot) (GPL), Archivo (OFL). Die Go- und npm-Pakete stehen in `go.mod` und `web/package.json`.
+[MIT](LICENSE). Enthaltene fremde Teile behalten ihre eigenen Lizenzen: [iPXE](https://ipxe.org) und [wimboot](https://github.com/ipxe/wimboot) (GPL), Archivo (OFL). Der Speichertest [Memtest86+](https://memtest.org) (GPL) kommt bei der Installation aus dem Debian-Archiv. Die Go- und npm-Pakete stehen in `go.mod` und `web/package.json`.
 
 ---
 
