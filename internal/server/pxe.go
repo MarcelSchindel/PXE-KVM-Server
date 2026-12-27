@@ -21,6 +21,8 @@ import (
 type pxeSettings struct {
 	Enabled bool   `json:"enabled"`
 	Iface   string `json:"iface"` // leer = Schnittstelle mit der Standardroute
+	// Sekunden, bis das Startmenü von selbst von der Festplatte startet. 0 = es bleibt stehen.
+	MenuSeconds int `json:"menuSeconds"`
 }
 
 // pxe betreibt dnsmasq als ProxyDHCP: Der vorhandene DHCP-Server vergibt weiter
@@ -243,7 +245,7 @@ func (s *Server) settingsRoutes(m *http.ServeMux) {
 		}
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		return map[string]any{"enabled": set.Enabled, "iface": set.Iface, "ifaces": ifs, "active": p.active,
+		return map[string]any{"enabled": set.Enabled, "iface": set.Iface, "menuSeconds": set.MenuSeconds, "ifaces": ifs, "active": p.active,
 			"error": p.err, "log": append([]string{}, p.log...), "host": s.host(), "uefiFile": "snponly-shim.efi", "biosFile": "undionly.kpxe"}, nil
 	}))
 	m.HandleFunc("PUT /api/settings/pxe", s.admin(func(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -255,6 +257,9 @@ func (s *Server) settingsRoutes(m *http.ServeMux) {
 			if ip, _, _ := ifaceAddr(in.Iface); ip == nil {
 				return nil, bad("Diese Schnittstelle gibt es nicht oder sie hat keine Adresse")
 			}
+		}
+		if in.MenuSeconds < 0 || in.MenuSeconds > 600 {
+			return nil, bad("Startmenü: 0 bis 600 Sekunden")
 		}
 		if err := s.saveSetting("pxe", in); err != nil {
 			return nil, err
