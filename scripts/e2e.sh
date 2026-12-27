@@ -200,7 +200,7 @@ if $KEEP; then
   sfdisk -d disk.img; sfdisk -d disk.img | grep 'start=' | head -3 | sed 's/, name=.*//' | diff tabelle.alt - || { log "Alte Partitionen wurden verändert"; exit 1; }
   L=$(losetup -Prf --show disk.img); udevadm settle; mount -o ro "${L}p1" esp
   [ "$ART" = echt ] || [ "$(sha256sum < "${L}p3")" = "$ALT" ] || { log "Die Datenpartition wurde verändert"; exit 1; }
-  find esp -type f; grep -q BCD esp/EFI/Microsoft/Boot/BCD || { log "Der Windows-Bootmanager fehlt"; exit 1; }
+  [ -s esp/EFI/Microsoft/Boot/BCD ] && [ -s esp/EFI/Microsoft/Boot/bootmgfw.efi ] || { log "Der Windows-Bootmanager fehlt"; exit 1; }
   umount esp; losetup -d "$L"
 fi
 [ -z "$ENV" ] || grep -qi "${ENV/kde/plasma}" <<< "$OUT" || { log "Oberfläche $ENV fehlt"; exit 1; }
