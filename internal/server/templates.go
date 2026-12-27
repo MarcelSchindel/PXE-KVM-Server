@@ -118,16 +118,16 @@ d-i clock-setup/utc boolean true
 d-i time/zone string Europe/Berlin
 d-i clock-setup/ntp boolean true
 
-{{if .P.Keep}}d-i partman/early_command string wget -q -O /tmp/platz.sh {{.Boot}}/platz.sh && sh /tmp/platz.sh || sleep 999999
+{{if .P.Keep}}d-i partman/early_command string wget -q -O /tmp/platz.sh {{.Boot}}/platz.sh && sh /tmp/platz.sh && wget -q -O /lib/partman/commit.d/00pxekvm {{.Boot}}/wache.sh && chmod 755 /lib/partman/commit.d/00pxekvm || sleep 999999
 d-i partman-auto/init_automatically_partition select biggest_free
 {{else}}{{if .P.Disk}}d-i partman-auto/disk string {{.P.Disk}}
 d-i grub-installer/bootdev string {{.P.Disk}}
 {{else}}d-i partman/early_command string for D in $(list-devices disk); do [ "$(cat /sys/block/${D##*/}/size)" -lt 16000000 ] || break; done; debconf-set partman-auto/disk "$D"; debconf-set grub-installer/bootdev "$D"
-{{end}}{{end}}d-i partman-auto/method string regular
+{{end}}d-i partman-auto/method string regular
 d-i partman-lvm/device_remove_lvm boolean true
 d-i partman-md/device_remove_md boolean true
-d-i partman-auto/choose_recipe select atomic
 d-i partman-partitioning/confirm_write_new_label boolean true
+{{end}}d-i partman-auto/choose_recipe select atomic
 d-i partman/choose_partition select finish
 d-i partman/confirm boolean true
 d-i partman/confirm_nooverwrite boolean true
@@ -145,7 +145,7 @@ d-i grub-installer/with_other_os boolean {{if .P.Keep}}true{{else}}false{{end}}
 
 d-i preseed/late_command string {{if .P.SSHKey}}in-target install -d -m 700 -o {{.P.Username}} -g {{.P.Username}} /home/{{.P.Username}}/.ssh; echo '{{.P.SSHKey}}' > /target/home/{{.P.Username}}/.ssh/authorized_keys; in-target chown {{.P.Username}}:{{.P.Username}} /home/{{.P.Username}}/.ssh/authorized_keys; in-target chmod 600 /home/{{.P.Username}}/.ssh/authorized_keys; {{end}}in-target usermod -aG sudo {{.P.Username}}; {{if eq .Spec.Distro "kali"}}in-target systemctl enable ssh NetworkManager; echo {{.P.Hostname}} > /target/etc/hostname; sed -i 's/^127\.0\.1\.1.*/127.0.1.1 {{.P.Hostname}}/' /target/etc/hosts; {{end}}{{if .P.Keep}}echo GRUB_DISABLE_OS_PROBER=false >> /target/etc/default/grub; in-target update-grub; {{end}}wget -q -O /dev/null {{.Boot}}/done || true
 d-i finish-install/reboot_in_progress note
-`, "platz.sh": keepScript},
+`, "platz.sh": keepScript, "wache.sh": guardScript},
 	"ubuntu": {"user-data": `#cloud-config
 autoinstall:
   version: 1
