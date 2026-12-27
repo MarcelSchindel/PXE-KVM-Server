@@ -83,7 +83,15 @@ ende() {
   local rc=$?
   if [ $rc -ne 0 ]; then # Bildschirm als Text ins Protokoll
     shot ende
-    if [ "$KIND" = cachyos ]; then # auf Konsole 3 nachsehen, das Live-System hat kein root-Kennwort
+    if [ "$KIND" = cachyos ] && [ "$S" = "done" ]; then # Protokoll des installierten Systems von der Platte lesen
+      kill $VM; wait $VM 2>/dev/null || true
+      L=$(losetup -Pf --show disk.img); udevadm settle; mkdir -p r; lsblk -f "$L"
+      mount -o ro,rescue=nologreplay,subvol=@ "${L}p2" r || mount -o ro,subvol=@ "${L}p2" r || true
+      mount -o ro,subvol=@log "${L}p2" r/var/log || true
+      grep -v '^#' r/etc/fstab; ls r/usr/share/wayland-sessions r/etc/systemd/system/multi-user.target.wants r/etc/systemd/system/display-manager.service; grep -n 'tuple' r/etc/ufw/user.rules
+      journalctl --no-pager -D r/var/log/journal -p warning | tail -40; echo ...; journalctl --no-pager -D r/var/log/journal | grep -iE 'ufw|sshd|dhcp|NetworkManager|display|plasma|sddm|Reached target|Failed' | tail -70
+      umount -R r; losetup -d "$L"
+    elif [ "$KIND" = cachyos ]; then # auf Konsole 3 nachsehen, das Live-System hat kein root-Kennwort
       taste() { echo "sendkey $1" | socat - "unix-connect:$W/mon" >/dev/null 2>&1; sleep 0.15; }
       tippe() { local i c; for ((i = 0; i < ${#1}; i++)); do c=${1:i:1}; case $c in ' ') c='spc' ;; -) c='minus' ;; /) c='slash' ;; .) c='dot' ;; ';') c='semicolon' ;; esac; taste "$c"; done; taste ret; sleep 4; }
       taste ctrl-alt-f3; sleep 3; tippe root; tippe 'clear;systemctl --no-pager status pxekvm;ip a;ip r;systemctl --failed'; shot zz1
