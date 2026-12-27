@@ -85,7 +85,7 @@ ende() {
     shot ende
     if [ "$KIND" = cachyos ]; then # auf Konsole 3 nachsehen, das Live-System hat kein root-Kennwort
       taste() { echo "sendkey $1" | socat - "unix-connect:$W/mon" >/dev/null 2>&1; sleep 0.15; }
-      tippe() { local i c; for ((i = 0; i < ${#1}; i++)); do c=${1:i:1}; case $c in ' ') c=spc ;; -) c=minus ;; /) c=slash ;; .) c=dot ;; ';') c=semicolon ;; esac; taste "$c"; done; taste ret; sleep 4; }
+      tippe() { local i c; for ((i = 0; i < ${#1}; i++)); do c=${1:i:1}; case $c in ' ') c='spc' ;; -) c='minus' ;; /) c='slash' ;; .) c='dot' ;; ';') c='semicolon' ;; esac; taste "$c"; done; taste ret; sleep 4; }
       taste ctrl-alt-f3; sleep 3; tippe root; tippe 'clear;cat /proc/cmdline;systemctl --no-pager status pxekvm'; shot zz1
       tippe 'clear;tail -n 40 /run/pxekvm.log'; shot zz2
     fi

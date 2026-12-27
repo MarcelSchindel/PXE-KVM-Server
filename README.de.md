@@ -8,6 +8,7 @@
   <a href="#installation"><b>Installation</b></a> ·
   <a href="#rechner-installieren">Rechner installieren</a> ·
   <a href="#dual-boot">Dual-Boot</a> ·
+  <a href="#auf-dem-handy">Handy</a> ·
   <a href="#kvm-box-bauen">KVM-Box</a> ·
   <a href="#was-getestet-ist">Was getestet ist</a> ·
   <a href="../../releases">Releases</a>
@@ -96,6 +97,14 @@ Vor dem Installieren prüft PXE-KVM die Festplatte. Fehlt der Platz oder ist die
 - Sichere vorher deine Daten und den BitLocker-Schlüssel.
 
 <br clear="right">
+
+## Auf dem Handy
+
+Öffne die Adresse in Safari, tippe auf **Teilen** und dann auf **Zum Home-Bildschirm**. PXE-KVM startet danach wie eine App im Vollbild. In Chrome auf Android heißt der Punkt „Zum Startbildschirm hinzufügen“.
+
+![Übersicht, Konsole mit Tastenleiste und Installation auf dem Handy](docs/images/phone.jpg)
+
+In der Konsole ist Tippen ein Klick, Halten ein Rechtsklick und zwei Finger scrollen. Die Leiste darunter hat Strg, Alt, Esc, F-Tasten und die Bildschirmtastatur. Damit keine Zertifikatswarnung erscheint, hinterlege ein eigenes Zertifikat (siehe [Betrieb](#betrieb)).
 
 ## KVM-Box bauen
 
