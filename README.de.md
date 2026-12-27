@@ -160,9 +160,9 @@ Bekannt: Ubuntu 24.04 blieb mit 8 GB RAM beim Laden stehen, Fedora mit grafische
 
 Ein Release entsteht unter *Actions, Release, Run workflow* mit einer Versionsnummer wie `v0.4.0`.
 
-## Enthaltene Teile
+## Lizenz
 
-[iPXE](https://ipxe.org) und [wimboot](https://github.com/ipxe/wimboot) (GPL), Archivo (OFL). Die Go- und npm-Pakete stehen in `go.mod` und `web/package.json`.
+[MIT](LICENSE). Enthaltene fremde Teile behalten ihre eigenen Lizenzen: [iPXE](https://ipxe.org) und [wimboot](https://github.com/ipxe/wimboot) (GPL), Archivo (OFL). Die Go- und npm-Pakete stehen in `go.mod` und `web/package.json`.
 
 ---
 

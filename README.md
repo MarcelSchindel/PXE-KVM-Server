@@ -160,9 +160,9 @@ Known: Ubuntu 24.04 got stuck while loading with 8 GB of RAM, Fedora with a desk
 
 A release is made under *Actions, Release, Run workflow* with a version number such as `v0.4.0`.
 
-## Included parts
+## License
 
-[iPXE](https://ipxe.org) and [wimboot](https://github.com/ipxe/wimboot) (GPL), Archivo (OFL). The Go and npm packages are listed in `go.mod` and `web/package.json`.
+[MIT](LICENSE). Included third-party parts keep their own licenses: [iPXE](https://ipxe.org) and [wimboot](https://github.com/ipxe/wimboot) (GPL), Archivo (OFL). The Go and npm packages are listed in `go.mod` and `web/package.json`.
 
 ---
 
