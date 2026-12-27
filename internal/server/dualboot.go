@@ -57,6 +57,10 @@ D="{{.P.Disk}}"
 [ -n "$D" ] || D=$(lsblk -dnpo NAME,TYPE,RM,RO | awk '$2=="disk" && $3==0 && $4==0 && $1 !~ /zram|loop/ && !n++ {print $1}')
 [ -b "$D" ] || scheitern '?grund=disk'
 D=$(readlink -f "$D")
+# Der Installer auf dem ISO kann Pakete verlangen, die es nicht mehr gibt. Deshalb zuerst aktualisieren.
+pacman -Sy --noconfirm --needed archlinux-keyring cachyos-keyring cachyos-cli-installer-new
+cachyos-installer --help > /dev/null 2>&1 || ldd "$(command -v cachyos-installer)" | grep 'not found'
+FS=btrfs; grep -qa btrfs-assistant-git "$(command -v cachyos-installer)" && FS=ext4
 LOADER=grub; [ -d /sys/firmware/efi ] && LOADER=systemd-boot
 # Der Installer braucht ein Klartext-Kennwort. Er bekommt ein zufälliges, danach wird der Hash gesetzt.
 Z=$(head -c 18 /dev/urandom | base64 | tr -d '/+=')
@@ -79,7 +83,7 @@ chmod 700 /run/nachher.sh
 cat > /run/cachyos.json <<JSON
 {
   "install_type": "simple", "headless_mode": true, "allow_auto_partition": true,
-  "device": "$D", "fs_name": "btrfs", "bootloader": "$LOADER",
+  "device": "$D", "fs_name": "$FS", "bootloader": "$LOADER",
   "hostname": "{{.P.Hostname}}", "locale": "de_DE.UTF-8", "xkbmap": "de", "timezone": "Europe/Berlin",
   "user_name": "{{.P.Username}}", "user_pass": "$Z", "user_shell": "/usr/bin/fish", "root_pass": "$Z",
   "desktop": "{{.P.Env}}", "carry_network": false, "post_install": "/run/nachher.sh"
