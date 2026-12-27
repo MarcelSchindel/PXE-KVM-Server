@@ -143,7 +143,7 @@ popularity-contest popularity-contest/participate boolean false
 d-i grub-installer/only_debian boolean true
 d-i grub-installer/with_other_os boolean {{if .P.Keep}}true{{else}}false{{end}}
 
-d-i preseed/late_command string {{if .P.SSHKey}}in-target install -d -m 700 -o {{.P.Username}} -g {{.P.Username}} /home/{{.P.Username}}/.ssh; echo '{{.P.SSHKey}}' > /target/home/{{.P.Username}}/.ssh/authorized_keys; in-target chown {{.P.Username}}:{{.P.Username}} /home/{{.P.Username}}/.ssh/authorized_keys; in-target chmod 600 /home/{{.P.Username}}/.ssh/authorized_keys; {{end}}in-target usermod -aG sudo {{.P.Username}}; {{if eq .Spec.Distro "kali"}}in-target systemctl enable ssh NetworkManager; echo {{.P.Hostname}} > /target/etc/hostname; sed -i 's/^127\.0\.1\.1.*/127.0.1.1 {{.P.Hostname}}/' /target/etc/hosts; {{end}}{{if .P.Keep}}echo GRUB_DISABLE_OS_PROBER=false >> /target/etc/default/grub; in-target update-grub; {{end}}wget -q -O /dev/null {{.Boot}}/done || true
+d-i preseed/late_command string {{if .P.SSHKey}}in-target install -d -m 700 -o {{.P.Username}} -g {{.P.Username}} /home/{{.P.Username}}/.ssh; echo '{{.P.SSHKey}}' > /target/home/{{.P.Username}}/.ssh/authorized_keys; in-target chown {{.P.Username}}:{{.P.Username}} /home/{{.P.Username}}/.ssh/authorized_keys; in-target chmod 600 /home/{{.P.Username}}/.ssh/authorized_keys; {{end}}in-target usermod -aG sudo {{.P.Username}}; {{if eq .Spec.Distro "kali"}}in-target systemctl enable ssh NetworkManager; echo {{.P.Hostname}} > /target/etc/hostname; sed -i 's/^127\.0\.1\.1.*/127.0.1.1 {{.P.Hostname}}/' /target/etc/hosts; {{end}}{{if .P.Keep}}printf 'GRUB_DISABLE_OS_PROBER=false\nGRUB_TERMINAL=console\n' >> /target/etc/default/grub; in-target update-grub; {{end}}wget -q -O /dev/null {{.Boot}}/done || true
 d-i finish-install/reboot_in_progress note
 `, "platz.sh": keepScript, "wache.sh": guardScript},
 	"ubuntu": {"user-data": `#cloud-config
@@ -181,7 +181,7 @@ autoinstall:
   updates: security
   late-commands:
 {{- if .P.Keep}}
-    - "curtin in-target -- sh -c 'apt-get install -y os-prober; echo GRUB_DISABLE_OS_PROBER=false >> /etc/default/grub; update-grub'"
+    - "curtin in-target -- sh -c 'apt-get install -y os-prober; echo GRUB_DISABLE_OS_PROBER=false >> /etc/default/grub; echo GRUB_TERMINAL=console >> /etc/default/grub; update-grub'"
 {{- end}}
     - "wget -q -O /dev/null {{.Boot}}/done || curl -fsS {{.Boot}}/done || true"
   error-commands:
@@ -235,7 +235,8 @@ curl
 
 %post
 {{if .P.Desktop}}systemctl set-default graphical.target
-{{end}}{{if .P.Keep}}sed -i '/^GRUB_DISABLE_OS_PROBER/d' /etc/default/grub
+{{end}}{{if .P.Keep}}sed -i '/^GRUB_DISABLE_OS_PROBER/d;/^GRUB_TERMINAL/d' /etc/default/grub
+echo 'GRUB_TERMINAL=console' >> /etc/default/grub
 echo GRUB_DISABLE_OS_PROBER=false >> /etc/default/grub
 grub2-editenv - unset menu_auto_hide
 grub2-mkconfig -o /boot/grub2/grub.cfg
